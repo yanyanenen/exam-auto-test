@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>考试成绩管理</title>
+  <style>
+    body{font-family:Arial,"Microsoft YaHei",sans-serif;margin:0;background:#f2f5f9;color:#333}
+    header{background:#2c3e50;color:#fff;padding:14px 32px;display:flex;justify-content:space-between;align-items:center}
+    header a{color:#fff;text-decoration:none;margin-right:18px}
+    .container{max-width:900px;margin:24px auto;padding:0 20px}
+    .panel{background:#fff;border-radius:8px;padding:20px;margin-bottom:20px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+    h2{margin-top:0;font-size:18px;color:#2c3e50}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border:1px solid #ddd;padding:9px;text-align:left}
+    th{background:#ecf0f1}
+    .msg{padding:9px;border-radius:4px;font-size:13px;display:none;margin-bottom:12px}
+    .error{background:#fdecea;color:#c0392b}.success{background:#eafaf1;color:#27ae60}
+  </style>
+</head>
+<body>
+  <header>
+    <div><a href="/home.html">← 首页</a><b>考试成绩管理</b></div>
+    <span data-testid="current-user"></span>
+  </header>
+  <div class="container">
+    <div id="msg" class="msg" data-testid="page-msg"></div>
+    <div class="panel">
+      <h2 id="title" data-testid="score-title">我的成绩</h2>
+      <div id="filterArea" style="display:none;margin-bottom:12px">
+        <label>试卷ID：</label><input id="paperId" type="number" value="1" data-testid="filter-paper-id">
+        <button onclick="loadList()" data-testid="search-btn">查询</button>
+      </div>
+      <table><thead><tr id="headRow"></tr></thead><tbody id="listBody" data-testid="score-list"></tbody></table>
+      <div id="empty" style="display:none;text-align:center;color:#999;padding:16px">暂无成绩数据</div>
+    </div>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    if (!requireAuth(['student','teacher'])) throw new Error('forbidden');
+    document.querySelector('[data-testid=current-user]').textContent = localStorage.getItem('exam_username');
+    const role = getRole();
+
+    async function loadList() {
+      let res;
+      if (role === 'student') {
+        document.getElementById('headRow').innerHTML = '<th>试卷名称</th><th>得分</th><th>提交时间</th>';
+        res = await api('/student/my_score');
+        document.getElementById('listBody').innerHTML = (res.data||[]).map(s =>
+          `<tr data-testid="score-row"><td>${esc(s.paper_name)}</td>
+           <td data-testid="score-value">${s.score}</td><td>${esc(s.submit_time)}</td></tr>`).join('');
+      } else {
+        document.getElementById('title').textContent = '班级成绩查询';
+        document.getElementById('filterArea').style.display = 'block';
+        document.getElementById('headRow').innerHTML = '<th>学生用户名</th><th>得分</th><th>提交时间</th>';
+        const pid = document.getElementById('paperId').value;
+        res = await api('/teacher/score_list?paper_id='+pid);
+        document.getElementById('listBody').innerHTML = (res.data||[]).map(s =>
+          `<tr data-testid="score-row"><td>${esc(s.username)}</td>
+           <td data-testid="score-value">${s.score}</td><td>${esc(s.submit_time)}</td></tr>`).join('');
+      }
+      document.getElementById('empty').style.display =
+        document.getElementById('listBody').innerHTML ? 'none' : 'block';
+    }
+    loadList();
+  </script>
+</body>
+</html>

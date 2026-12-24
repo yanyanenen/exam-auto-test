@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>在线考试系统 - 首页</title>
+  <style>
+    body{font-family:Arial,"Microsoft YaHei",sans-serif;margin:0;background:#f2f5f9;color:#333}
+    header{background:#2c3e50;color:#fff;padding:18px 32px;display:flex;justify-content:space-between;align-items:center}
+    header h1{margin:0;font-size:20px}
+    .user{font-size:14px}
+    .container{max-width:1000px;margin:30px auto;padding:0 20px}
+    .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+    .card{background:#fff;border-radius:8px;padding:24px;box-shadow:0 2px 10px rgba(0,0,0,.08);text-decoration:none;color:#2c3e50;transition:.2s}
+    .card:hover{transform:translateY(-3px);box-shadow:0 6px 18px rgba(0,0,0,.14)}
+    .card h3{margin:0 0 8px;color:#3498db}
+    .card p{margin:0;color:#777;font-size:13px}
+    button{padding:8px 16px;background:#e74c3c;color:#fff;border:none;border-radius:4px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <header>
+    <h1 data-testid="home-title">在线考试系统</h1>
+    <div class="user">
+      <span data-testid="current-user"></span> /
+      <span data-testid="current-role"></span>
+      <button onclick="logout()" data-testid="logout-btn" style="margin-left:14px">退出</button>
+    </div>
+  </header>
+  <div class="container">
+    <div class="cards" id="cards"></div>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    if (!requireAuth()) throw new Error('not login');
+    document.querySelector('[data-testid=current-user]').textContent = localStorage.getItem('exam_username');
+    document.querySelector('[data-testid=current-role]').textContent =
+      ({teacher:'教师',student:'学生',admin:'管理员'})[getRole()] || getRole();
+    const menus = {
+      teacher: [
+        ['题库试题管理','试题的新增、编辑、删除与查询','questions.html','nav-questions'],
+        ['试卷组卷管理','创建试卷、组卷选题、发布下架','papers.html','nav-papers'],
+        ['班级成绩查询','查看学生考试成绩','scores.html','nav-scores']
+      ],
+      student: [
+        ['我的考试','参加已发布的考试','exam.html','nav-exam'],
+        ['我的成绩','查看考试成绩','scores.html','nav-scores']
+      ],
+      admin: [
+        ['用户管理','账号新增、重置密码、启停','users.html','nav-users']
+      ]
+    }[getRole()] || [];
+    document.getElementById('cards').innerHTML = menus.map(m =>
+      `<a class="card" data-testid="${m[3]}" href="/${m[2]}"><h3>${m[0]}</h3><p>${m[1]}</p></a>`).join('');
+    function logout() { api('/user/logout','POST').then(() => { clearSession(); location.href='/index.html'; }); }
+  </script>
+</body>
+</html>

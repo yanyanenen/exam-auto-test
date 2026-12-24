@@ -1,0 +1,12 @@
+[
+  {
+    "name": "预期缺陷（按设计失败）",
+    "matchedStatuses": ["failed"],
+    "messageRegex": ".*\\[BUG-00[123]\\].*"
+  },
+  {
+    "name": "非预期失败",
+    "matchedStatuses": ["failed", "broken"],
+    "messageRegex": "^(?!.*\\[BUG-00[123]\\]).*$"
+  }
+]

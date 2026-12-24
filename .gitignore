@@ -1,0 +1,17 @@
+log/
+screenshot/*
+!screenshot/.gitkeep
+report/allure-results/
+report/allure-report/
+__pycache__/
+*.pyc
+.pytest_cache/
+.idea/
+tools/allure.zip
+tools/allure-2.34.1/
+report/allure-report/
+report/*.xml
+
+.mysql/
+*.err
+.venv/

@@ -1,0 +1,50 @@
+[
+  {
+    "case_id": "TC_Q_ADD_001",
+    "title": "新增单选题成功",
+    "qtype": "single",
+    "qtitle": "自动化测试单选题_01",
+    "options": ["选项A", "选项B", "选项C", "选项D"],
+    "answer": "1",
+    "analysis": "单选题参数化用例",
+    "difficulty": "easy",
+    "expect_success": true,
+    "expect_msg": ""
+  },
+  {
+    "case_id": "TC_Q_ADD_002",
+    "title": "新增多选题成功",
+    "qtype": "multiple",
+    "qtitle": "自动化测试多选题_02",
+    "options": ["选项A", "选项B", "选项C", "选项D"],
+    "answer": "0,1,2",
+    "analysis": "多选题参数化用例",
+    "difficulty": "medium",
+    "expect_success": true,
+    "expect_msg": ""
+  },
+  {
+    "case_id": "TC_Q_ADD_003",
+    "title": "新增判断题成功",
+    "qtype": "judge",
+    "qtitle": "自动化测试判断题_03",
+    "options": ["正确", "错误"],
+    "answer": "1",
+    "analysis": "判断题参数化用例",
+    "difficulty": "hard",
+    "expect_success": true,
+    "expect_msg": ""
+  },
+  {
+    "case_id": "TC_Q_ADD_004",
+    "title": "单选题无正确答案失败",
+    "qtype": "single",
+    "qtitle": "非法单选题_无答案",
+    "options": ["选项A", "选项B"],
+    "answer": "9",
+    "analysis": "越界答案",
+    "difficulty": "easy",
+    "expect_success": false,
+    "expect_msg": "单选题必须恰好 1 个正确答案"
+  }
+]

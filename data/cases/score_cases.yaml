@@ -1,0 +1,151 @@
+# 考试成绩管理模块 - 数据驱动用例（15 条）
+cases:
+  - case_id: S001
+    title: 教师查询班级成绩-正常
+    category: 正常
+    endpoint: "/teacher/score_list?paper_id=1"
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+
+  - case_id: S002
+    title: 教师查询成绩-数据库核对分数
+    category: 正常
+    endpoint: "/teacher/score_list?paper_id=1"
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+    db_check: {table: exam_record, where: "paper_id=1 AND score=100", expect_exists: true}
+
+  - case_id: S003
+    title: 学生查询班级成绩-权限异常
+    category: 权限
+    endpoint: "/teacher/score_list?paper_id=1"
+    method: GET
+    role: student
+    body: {}
+    expect_code: 403
+
+  - case_id: S004
+    title: 未登录查询班级成绩-权限异常
+    category: 权限
+    endpoint: "/teacher/score_list?paper_id=1"
+    method: GET
+    role: none
+    body: {}
+    expect_code: 401
+
+  - case_id: S005
+    title: 教师查询不存在试卷成绩-边界
+    category: 边界值
+    endpoint: "/teacher/score_list?paper_id=999"
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 0
+
+  - case_id: S006
+    title: 学生查询自己成绩-正常
+    category: 正常
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+
+  - case_id: S007
+    title: 学生查询成绩-数据库核对
+    category: 正常
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+    db_check: {table: exam_record, where: "score IS NOT NULL", expect_exists: true}
+
+  - case_id: S008
+    title: 教师查学生成绩-权限异常
+    category: 权限
+    endpoint: /student/my_score
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 403
+
+  - case_id: S009
+    title: 未登录查成绩-权限异常
+    category: 权限
+    endpoint: /student/my_score
+    method: GET
+    role: none
+    body: {}
+    expect_code: 401
+
+  - case_id: S010
+    title: 空成绩列表-边界值
+    category: 边界值
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    db_check: {table: exam_record, where: "1=1", expect_exists: false}
+
+  - case_id: S011
+    title: 提交后成绩立即入库-正常
+    category: 正常
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+    db_check: {table: exam_record, where: "score>=0 AND submit_time IS NOT NULL", expect_exists: true}
+
+  - case_id: S012
+    title: 未提交考试无成绩-异常
+    category: 异常
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    precondition: start_exam_once
+    db_check: {table: exam_record, where: "score IS NOT NULL", expect_exists: false}
+
+  - case_id: S013
+    title: 重复提交后成绩唯一-边界
+    category: 边界值
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+    db_check: {table: exam_record, where: "submit_time IS NOT NULL", expect_count_max: 1}
+
+  - case_id: S014
+    title: 管理员查询班级成绩-权限异常
+    category: 权限
+    endpoint: "/teacher/score_list?paper_id=1"
+    method: GET
+    role: admin
+    body: {}
+    expect_code: 403
+
+  - case_id: S015
+    title: 教师查询成绩含学生用户名-正常
+    category: 正常
+    endpoint: "/teacher/score_list?paper_id=1"
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+    expect_message: student01

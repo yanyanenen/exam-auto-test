@@ -1,0 +1,9 @@
+pytest==9.2.0
+selenium==4.52.0
+requests==2.34.2
+allure-pytest==2.16.2
+fastapi==0.166.0
+uvicorn==0.56.0
+pymysql==1.2.4
+pyyaml==6.0.4
+webdriver-manager==4.0.2

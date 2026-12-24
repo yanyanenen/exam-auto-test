@@ -1,0 +1,56 @@
+# 在线考试系统自动化测试 - 全局配置（YAML 数据驱动）
+# 优先级：环境变量 > config.yaml / config/config.yaml > 代码默认值
+# 数据库配置已分离到 config/config.yaml
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+  base_url: "http://127.0.0.1:8000"
+  login_path: "/index.html"
+  docs_path: "/docs"
+
+browser:
+  name: "chrome"
+  # false = 有界面模式：运行测试时自动弹出 Chrome 窗口（答辩现场演示用）
+  # CI/无界面环境用环境变量 EXAM_HEADLESS=true 覆盖，行为保持不变
+  headless: false
+  window_width: 1440
+  window_height: 900
+  explicit_wait: 10
+  poll_freq: 0.1
+  # 留空则依次使用 webdriver-manager 自动下载、Selenium Manager 兜底
+  driver_path: ""
+
+# 演示模式：仅在 headless=false 时生效
+demo:
+  auto_open_system: true
+  auto_open_report: true
+  # 单窗口演示时每次页面跳转后的停留秒数（答辩演示用）
+  stay_seconds: 30
+
+accounts:
+  teacher:
+    username: "teacher01"
+    password: "123456"
+    role: "teacher"
+  student:
+    username: "student01"
+    password: "123456"
+    role: "student"
+  admin:
+    username: "admin01"
+    password: "123456"
+    role: "admin"
+
+# 缺陷模式：true=保留3个植入缺陷（缺陷报告/缺陷用例使用）
+#           false=启用全部业务约束（修复验证用例使用）
+# 可通过环境变量 EXAM_DEFECT_MODE 覆盖，或通过接口 /api/test/defect_mode 运行时切换
+defect_mode: true
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d - %(message)s"
+
+allure:
+  results_dir: "report/allure-results"
+  report_dir: "report/allure-report"

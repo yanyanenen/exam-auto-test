@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>在线考试作答</title>
+  <style>
+    body{font-family:Arial,"Microsoft YaHei",sans-serif;margin:0;background:#f2f5f9;color:#333}
+    header{background:#2c3e50;color:#fff;padding:14px 32px;display:flex;justify-content:space-between;align-items:center}
+    header a{color:#fff;text-decoration:none;margin-right:18px}
+    .container{max-width:900px;margin:24px auto;padding:0 20px}
+    .panel{background:#fff;border-radius:8px;padding:20px;margin-bottom:20px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+    h2{margin-top:0;font-size:18px;color:#2c3e50}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border:1px solid #ddd;padding:9px;text-align:left}
+    th{background:#ecf0f1}
+    button{padding:9px 16px;background:#3498db;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:14px}
+    button.ok{background:#27ae60}
+    .msg{padding:9px;border-radius:4px;font-size:13px;display:none;margin-bottom:12px}
+    .error{background:#fdecea;color:#c0392b}.success{background:#eafaf1;color:#27ae60}
+    .timer{font-size:22px;color:#c0392b;font-weight:bold}
+    .question{border-bottom:1px dashed #ddd;padding:14px 0}
+    .question p{margin:0 0 8px;font-weight:bold}
+    .opt{display:block;margin:5px 0;cursor:pointer}
+    .nav{bottom:0;background:#fff;padding:12px;border-top:1px solid #ddd;position:sticky;text-align:center}
+  </style>
+</head>
+<body>
+  <header>
+    <div><a href="/home.html">← 首页</a><b>在线考试作答</b></div>
+    <div><span data-testid="current-user"></span>　<span id="timer" class="timer" data-testid="timer">未开始</span></div>
+  </header>
+  <div class="container">
+    <div id="msg" class="msg" data-testid="page-msg"></div>
+
+    <div class="panel" id="listPanel" data-testid="paper-list-panel">
+      <h2>可参加的考试</h2>
+      <table><thead><tr><th>ID</th><th>试卷名称</th><th>时长</th><th>总分</th><th>操作</th></tr></thead>
+        <tbody id="listBody" data-testid="exam-paper-list"></tbody></table>
+      <div id="empty" style="display:none;text-align:center;color:#999;padding:16px">暂无可参加的考试</div>
+    </div>
+
+    <div class="panel" id="answerPanel" data-testid="answer-panel" style="display:none">
+      <h2>答题 <span id="paperTitle" data-testid="exam-paper-title"></span></h2>
+      <div id="questions" data-testid="questions-area"></div>
+      <div class="nav">
+        <button onclick="submitExam()" class="ok" data-testid="submit-exam-btn">提交试卷</button>
+      </div>
+    </div>
+
+    <div class="panel" id="resultPanel" data-testid="result-panel" style="display:none">
+      <h2>考试完成</h2>
+      <p>本次得分：<b id="finalScore" data-testid="final-score" style="font-size:28px;color:#27ae60"></b></p>
+      <a href="/scores.html" data-testid="goto-scores">查看我的成绩</a>
+    </div>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    if (!requireAuth(['student'])) throw new Error('forbidden');
+    document.querySelector('[data-testid=current-user]').textContent = localStorage.getItem('exam_username');
+    let currentRecordId = null, expireTime = null, timerHandle = null;
+
+    async function loadList() {
+      const res = await api('/student/paper_list');
+      const list = res.data || [];
+      document.getElementById('listBody').innerHTML = list.map(p =>
+        `<tr data-testid="exam-paper-row-${p.id}">
+           <td>${p.id}</td><td>${esc(p.paper_name)}</td>
+           <td>${p.exam_duration}分钟</td><td>${p.total_score}</td>
+           <td><button onclick="startExam(${p.id})" data-testid="start-exam-${p.id}">开始考试</button></td>
+         </tr>`).join('');
+      document.getElementById('empty').style.display = list.length ? 'none' : 'block';
+    }
+
+    async function startExam(pid) {
+      const res = await api('/exam/start?paper_id=' + pid);
+      if (res.code !== 0) { showMsg('msg', res.message, true); return; }
+      currentRecordId = res.data.exam_record_id;
+      expireTime = new Date(res.data.expire_time.replace('T',' ')).getTime();
+      document.getElementById('paperTitle').textContent = `试卷ID=${pid}`;
+      document.getElementById('questions').innerHTML = res.data.questions.map((q, i) => {
+        const opts = q.options.map((o, oi) =>
+          `<label class="opt"><input type="${q.question_type==='multiple'?'checkbox':'radio'}"
+             name="q_${q.question_id}" value="${oi}" data-testid="answer-${q.question_id}-${oi}"> ${esc(o)}</label>`).join('');
+        return `<div class="question" data-testid="question-${q.question_id}">
+          <p>第${i+1}题（${q.score}分）${esc(q.title)}</p>${opts}</div>`;
+      }).join('');
+      document.getElementById('listPanel').style.display = 'none';
+      document.getElementById('answerPanel').style.display = 'block';
+      startTimer();
+      showMsg('msg', '考试已开始，请作答', false);
+    }
+
+    function startTimer() {
+      clearInterval(timerHandle);
+      const tick = () => {
+        const left = Math.max(0, Math.floor((expireTime - Date.now())/1000));
+        const mm = String(Math.floor(left/60)).padStart(2,'0');
+        const ss = String(left%60).padStart(2,'0');
+        document.getElementById('timer').textContent = `${mm}:${ss}`;
+        if (left <= 0) { clearInterval(timerHandle); submitExam(); }
+      };
+      tick(); timerHandle = setInterval(tick, 1000);
+    }
+
+    async function submitExam() {
+      if (!currentRecordId) return;
+      clearInterval(timerHandle);
+      const answers = {};
+      document.querySelectorAll('input[type=radio]:checked, input[type=checkbox]:checked').forEach(el => {
+        const qid = el.name.replace('q_','');
+        if (el.type === 'radio') answers[qid] = Number(el.value);
+        else { if (!answers[qid]) answers[qid] = []; answers[qid].push(Number(el.value)); }
+      });
+      const res = await api('/exam/submit', 'POST', {exam_record_id: currentRecordId, answers});
+      if (res.code === 0) {
+        document.getElementById('answerPanel').style.display = 'none';
+        document.getElementById('resultPanel').style.display = 'block';
+        document.getElementById('finalScore').textContent = res.data.score;
+        document.getElementById('timer').textContent = '已交卷';
+      } else {
+        showMsg('msg', res.message, true);
+      }
+    }
+    loadList();
+  </script>
+</body>
+</html>

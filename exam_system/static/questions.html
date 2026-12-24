@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>题库试题管理</title>
+  <style>
+    body{font-family:Arial,"Microsoft YaHei",sans-serif;margin:0;background:#f2f5f9;color:#333}
+    header{background:#2c3e50;color:#fff;padding:14px 32px;display:flex;justify-content:space-between;align-items:center}
+    header a{color:#fff;text-decoration:none;margin-right:18px}
+    .container{max-width:1100px;margin:24px auto;padding:0 20px}
+    .panel{background:#fff;border-radius:8px;padding:20px;margin-bottom:20px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+    .panel h2{margin-top:0;font-size:18px;color:#2c3e50}
+    .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+    .field{display:flex;flex-direction:column;min-width:160px;flex:1}
+    .field label{font-size:13px;color:#666;margin-bottom:5px}
+    input,select,textarea{padding:8px;border:1px solid #ccc;border-radius:4px;font-size:14px;font-family:inherit}
+    textarea{resize:vertical;min-height:60px}
+    button{padding:9px 18px;background:#3498db;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:14px}
+    button.danger{background:#e74c3c}
+    button.warn{background:#f39c12}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border:1px solid #ddd;padding:9px;text-align:left;vertical-align:top}
+    th{background:#ecf0f1}
+    .msg{padding:9px;border-radius:4px;font-size:13px;display:none;margin-bottom:12px}
+    .error{background:#fdecea;color:#c0392b}
+    .success{background:#eafaf1;color:#27ae60}
+    .tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:12px;background:#eaf2f8;color:#2471a3}
+  </style>
+</head>
+<body>
+  <header>
+    <div><a href="/home.html">← 首页</a><b>题库试题管理</b></div>
+    <span data-testid="current-user"></span>
+  </header>
+  <div class="container">
+    <div id="msg" class="msg" data-testid="page-msg"></div>
+
+    <div class="panel">
+      <h2>新增试题</h2>
+      <form id="addForm" data-testid="add-question-form">
+        <div class="row">
+          <div class="field"><label>题型</label>
+            <select id="qtype" data-testid="qtype">
+              <option value="single">单选题</option>
+              <option value="multiple">多选题</option>
+              <option value="judge">判断题</option>
+            </select>
+          </div>
+          <div class="field"><label>难度</label>
+            <select id="difficulty" data-testid="difficulty">
+              <option value="easy">简单</option>
+              <option value="medium">中等</option>
+              <option value="hard">困难</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:12px"><label>题干</label>
+          <input id="title" data-testid="qtitle" placeholder="请输入题干（1-500字）">
+        </div>
+        <div class="field" style="margin-bottom:12px"><label>选项（每行一个）</label>
+          <textarea id="options" data-testid="qoptions" placeholder="A选项&#10;B选项&#10;C选项&#10;D选项"></textarea>
+        </div>
+        <div class="row">
+          <div class="field"><label>正确答案（单选填序号如 0；多选填 0,1,2；判断填 0正确/1错误）</label>
+            <input id="answer" data-testid="qanswer" placeholder="如 0 或 0,1,2">
+          </div>
+          <div class="field"><label>解析（≤200字）</label>
+            <input id="analysis" data-testid="qanalysis" placeholder="请输入解析">
+          </div>
+        </div>
+        <button type="submit" data-testid="add-question-btn">新增试题</button>
+        <button type="button" id="resetBtn" data-testid="reset-form-btn" style="background:#95a5a6">重置</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>试题列表</h2>
+      <div class="row">
+        <div class="field"><label>题型筛选</label>
+          <select id="filterType" data-testid="filter-type">
+            <option value="">全部</option><option value="single">单选题</option>
+            <option value="multiple">多选题</option><option value="judge">判断题</option>
+          </select>
+        </div>
+        <div class="field"><label>题干关键字</label>
+          <input id="filterKeyword" data-testid="filter-keyword" placeholder="输入关键字">
+        </div>
+        <button onclick="loadList()" data-testid="search-btn">查询</button>
+        <button onclick="batchDel()" class="danger" data-testid="batch-del-btn">批量删除</button>
+      </div>
+      <table>
+        <thead><tr><th>选择</th><th>ID</th><th>题型</th><th>题干</th><th>正确答案</th><th>难度</th><th>操作</th></tr></thead>
+        <tbody id="listBody" data-testid="question-list"></tbody>
+      </table>
+      <div id="empty" data-testid="empty-tip" style="display:none;text-align:center;color:#999;padding:18px">暂无数据</div>
+    </div>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    if (!requireAuth(['teacher'])) throw new Error('forbidden');
+    document.querySelector('[data-testid=current-user]').textContent = localStorage.getItem('exam_username');
+    const typeName = {single:'单选',multiple:'多选',judge:'判断'};
+
+    function parseAnswer(str, qtype) {
+      const parts = str.split(',').map(s => s.trim()).filter(s => s !== '');
+      if (qtype === 'multiple') return parts.map(Number);
+      return Number(parts[0]);
+    }
+
+    async function loadList() {
+      const type = document.getElementById('filterType').value;
+      const keyword = document.getElementById('filterKeyword').value.trim();
+      const res = await api(`/question/list?page=1&page_size=50&question_type=${encodeURIComponent(type)}&keyword=${encodeURIComponent(keyword)}`);
+      const list = res.data.list || [];
+      document.getElementById('listBody').innerHTML = list.map(q =>
+        `<tr data-testid="question-row-${q.id}">
+           <td><input type="checkbox" class="chk" value="${q.id}" data-testid="chk-${q.id}"></td>
+           <td data-testid="qid-${q.id}">${q.id}</td>
+           <td><span class="tag">${typeName[q.question_type]}</span></td>
+           <td data-testid="qtitle-${q.id}">${esc(q.title)}</td>
+           <td>${esc(JSON.stringify(q.answer))}</td>
+           <td>${q.difficulty}</td>
+           <td><button class="danger" onclick="delOne(${q.id})" data-testid="del-${q.id}">删除</button></td>
+         </tr>`).join('');
+      document.getElementById('empty').style.display = list.length ? 'none' : 'block';
+    }
+
+    document.getElementById('addForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const qtype = document.getElementById('qtype').value;
+      const options = document.getElementById('options').value.split('\n').map(s => s.trim()).filter(s => s);
+      const body = {
+        question_type: qtype,
+        title: document.getElementById('title').value.trim(),
+        options: options,
+        answer: parseAnswer(document.getElementById('answer').value, qtype),
+        analysis: document.getElementById('analysis').value.trim(),
+        difficulty: document.getElementById('difficulty').value
+      };
+      const res = await api('/question/add', 'POST', body);
+      showMsg('msg', res.code === 0 ? `新增成功，试题ID=${res.data.question_id}` : res.message, res.code !== 0);
+      if (res.code === 0) { e.target.reset(); loadList(); }
+    });
+
+    document.getElementById('resetBtn').onclick = () => document.getElementById('addForm').reset();
+
+    async function delOne(id) {
+      if (!confirm('确定删除该试题？')) return;
+      const res = await api('/question/del?question_id=' + id, 'DELETE');
+      showMsg('msg', res.code === 0 ? '删除成功' : res.message, res.code !== 0);
+      loadList();
+    }
+
+    async function batchDel() {
+      const ids = Array.from(document.querySelectorAll('.chk:checked')).map(x => Number(x.value));
+      const res = await api('/question/batch_del', 'POST', {ids});
+      showMsg('msg', res.code === 0 ? '批量删除成功' : res.message, res.code !== 0);
+      loadList();
+    }
+    loadList();
+  </script>
+</body>
+</html>

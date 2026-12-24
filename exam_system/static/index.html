@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>在线考试系统 - 登录</title>
+  <style>
+    body{font-family:Arial,"Microsoft YaHei",sans-serif;background:#f2f5f9;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}
+    .card{background:#fff;padding:36px;border-radius:10px;box-shadow:0 4px 20px rgba(0,0,0,.1);width:360px}
+    h1{text-align:center;color:#2c3e50;font-size:22px}
+    label{display:block;margin-top:16px;color:#555;font-size:14px}
+    input{width:100%;padding:10px;box-sizing:border-box;margin-top:6px;border:1px solid #ccc;border-radius:5px;font-size:14px}
+    button{width:100%;margin-top:24px;padding:11px;background:#3498db;color:#fff;border:none;border-radius:5px;font-size:16px;cursor:pointer}
+    button:hover{background:#217dbb}
+    .msg{margin-top:14px;padding:9px;border-radius:4px;font-size:13px;display:none}
+    .error{background:#fdecea;color:#c0392b}
+    .success{background:#eafaf1;color:#27ae60}
+    .hint{text-align:center;color:#888;font-size:12px;margin-top:18px;line-height:1.8}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>在线考试系统</h1>
+    <form id="loginForm" data-testid="login-form">
+      <label for="username">用户名</label>
+      <input id="username" data-testid="username" name="username" placeholder="请输入用户名" autocomplete="off">
+      <label for="password">密码</label>
+      <input id="password" data-testid="password" type="password" name="password" placeholder="请输入密码">
+      <button type="submit" data-testid="login-btn">登 录</button>
+    </form>
+    <div id="msg" class="msg" data-testid="login-msg"></div>
+    <div class="hint">教师 teacher01 / 学生 student01 / 管理员 admin01<br>密码均为 123456</div>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const res = await api('/user/login', 'POST', {
+        username: document.getElementById('username').value.trim(),
+        password: document.getElementById('password').value
+      });
+      if (res.code === 0) {
+        setSession(res.data);
+        showMsg('msg', '登录成功，正在跳转...', false);
+        location.href = '/home.html';
+      } else {
+        showMsg('msg', res.message, true);
+      }
+    });
+  </script>
+</body>
+</html>

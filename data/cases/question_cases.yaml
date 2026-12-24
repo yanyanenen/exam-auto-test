@@ -1,0 +1,187 @@
+# 题库试题管理模块 - 数据驱动用例（18 条）
+# 覆盖：正常场景 / 等价类边界值 / 异常输入 / 权限
+# 字段说明：
+#   case_id/title/category  用例编号/标题/分类
+#   endpoint/method         接口与HTTP方法
+#   body                    请求体（含变量占位符）
+#   role                    teacher/student/admin/none（none=不带token，测权限）
+#   expect_code             期望业务码：0成功，非0失败
+#   expect_message          期望提示包含的关键字（可选）
+#   db_check                执行后数据库校验（可选）
+cases:
+  - case_id: Q001
+    title: 新增单选-正常
+    category: 正常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "数据驱动单选Q001", options: ["A","B","C"], answer: 1, analysis: "正常", difficulty: easy}
+    expect_code: 0
+    db_check: {table: question, where: "title='数据驱动单选Q001'", expect_exists: true}
+
+  - case_id: Q002
+    title: 新增多选-正常
+    category: 正常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: multiple, title: "数据驱动多选Q002", options: ["A","B","C","D"], answer: [0,1,2], analysis: "正常", difficulty: medium}
+    expect_code: 0
+    db_check: {table: question, where: "title='数据驱动多选Q002'", expect_exists: true}
+
+  - case_id: Q003
+    title: 新增判断题-正常
+    category: 正常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: judge, title: "数据驱动判断Q003", options: ["正确","错误"], answer: 1, analysis: "正常", difficulty: hard}
+    expect_code: 0
+
+  - case_id: Q004
+    title: 题干为空-边界值
+    category: 边界值
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "", options: ["A","B"], answer: 0, analysis: "x"}
+    expect_code: 1
+    expect_message: "题干长度"
+
+  - case_id: Q005
+    title: 题干1字-边界值
+    category: 边界值
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "一", options: ["A","B"], answer: 0, analysis: "x"}
+    expect_code: 0
+
+  - case_id: Q006
+    title: 题干500字-边界值上限
+    category: 边界值
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "边", options: ["A","B"], answer: 0, analysis: "x", _repeat_title: 500}
+    expect_code: 0
+    db_check: {table: question, where: "CHAR_LENGTH(title)=500", expect_exists: true}
+
+  - case_id: Q007
+    title: 题干501字-边界值越界
+    category: 边界值
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "越", options: ["A","B"], answer: 0, analysis: "x", _repeat_title: 501}
+    expect_code: 1
+    expect_message: "题干长度"
+
+  - case_id: Q008
+    title: 单选无正确答案-异常
+    category: 异常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "单选无答案", options: ["A","B"], answer: 9, analysis: "x"}
+    expect_code: 1
+    expect_message: "单选题必须恰好 1 个"
+
+  - case_id: Q009
+    title: 多选仅1个答案-异常
+    category: 异常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: multiple, title: "多选1答案", options: ["A","B","C"], answer: [0], analysis: "x"}
+    expect_code: 1
+    expect_message: "多选题至少 2 个"
+
+  - case_id: Q010
+    title: 多选全选-异常
+    category: 异常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: multiple, title: "多选全选", options: ["A","B","C"], answer: [0,1,2], analysis: "x"}
+    expect_code: 1
+    expect_message: "不能全选"
+
+  - case_id: Q011
+    title: 判断题非法答案-异常
+    category: 异常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: judge, title: "判断非法", options: ["正确","错误"], answer: 5, analysis: "x"}
+    expect_code: 1
+    expect_message: "判断题答案"
+
+  - case_id: Q012
+    title: 选项为空-异常
+    category: 异常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "选项空", options: ["A",""], answer: 0, analysis: "x"}
+    expect_code: 1
+    expect_message: "选项不得为空"
+
+  - case_id: Q013
+    title: 选项重复-异常
+    category: 异常
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "选项重复", options: ["A","A"], answer: 0, analysis: "x"}
+    expect_code: 1
+    expect_message: "选项不得重复"
+
+  - case_id: Q014
+    title: 解析201字-边界越界
+    category: 边界值
+    endpoint: /question/add
+    method: POST
+    role: teacher
+    body: {question_type: single, title: "解析超长", options: ["A","B"], answer: 0, analysis: "解", _repeat_analysis: 201}
+    expect_code: 1
+    expect_message: "解析不能超过 200"
+
+  - case_id: Q015
+    title: 学生新增试题-权限异常
+    category: 权限
+    endpoint: /question/add
+    method: POST
+    role: student
+    body: {question_type: single, title: "学生越权", options: ["A","B"], answer: 0, analysis: "x"}
+    expect_code: 403
+    expect_message: 无权限
+
+  - case_id: Q016
+    title: 未登录新增试题-权限异常
+    category: 权限
+    endpoint: /question/add
+    method: POST
+    role: none
+    body: {question_type: single, title: "未登录", options: ["A","B"], answer: 0, analysis: "x"}
+    expect_code: 401
+
+  - case_id: Q017
+    title: 查询列表-分页正常
+    category: 正常
+    endpoint: "/question/list?page=1&page_size=2"
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 0
+    db_check: {table: question, where: "1=1", expect_count_min: 2}
+
+  - case_id: Q018
+    title: 查询列表-关键字无结果
+    category: 异常
+    endpoint: "/question/list?keyword=不存在的题目XYZ"
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 0
+    db_check: {table: question, where: "title LIKE '%不存在的题目XYZ%'", expect_exists: false}

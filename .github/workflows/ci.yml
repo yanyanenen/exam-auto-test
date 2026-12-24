@@ -1,0 +1,122 @@
+name: 在线考试系统自动化测试（Jenkins 备选 CI）
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 1-17/3 * * *'   # 每天 1-17 点每隔 3 小时构建一次
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # MySQL 8 作为 service 容器，端口 3306（通过环境变量覆盖 config.yaml）
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: '123456'
+          MYSQL_DATABASE: exam_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p123456"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+
+    env:
+      # 覆盖 config.yaml：云端 MySQL 用 3306 + 密码
+      EXAM_MYSQL_HOST: 127.0.0.1
+      EXAM_MYSQL_PORT: '3306'
+      EXAM_MYSQL_USER: root
+      EXAM_MYSQL_PWD: '123456'
+      EXAM_MYSQL_DB: exam_db
+      EXAM_BASE_URL: http://127.0.0.1:8000
+      EXAM_HEADLESS: 'true'
+
+    steps:
+      - name: 1. 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 2. 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: 3. 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 4. 初始化数据库表
+        run: |
+          pip install pymysql
+          python - <<'PY'
+          import pymysql
+          c = pymysql.connect(host='127.0.0.1', port=3306, user='root',
+                              password='123456', database='exam_db', charset='utf8mb4')
+          cur = c.cursor()
+          ddl = [
+            """CREATE TABLE IF NOT EXISTS user(
+                 id INT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(50) UNIQUE,
+                 password VARCHAR(100), role VARCHAR(20), name VARCHAR(50),
+                 phone VARCHAR(20), enabled TINYINT DEFAULT 1)""",
+            """CREATE TABLE IF NOT EXISTS question(
+                 id INT PRIMARY KEY AUTO_INCREMENT, question_type VARCHAR(20),
+                 title VARCHAR(500), options JSON, answer JSON,
+                 analysis VARCHAR(200), difficulty VARCHAR(20))""",
+            """CREATE TABLE IF NOT EXISTS exam_paper(
+                 id INT PRIMARY KEY AUTO_INCREMENT, paper_name VARCHAR(50),
+                 exam_duration INT, total_score INT, start_time DATETIME,
+                 end_time DATETIME, status TINYINT DEFAULT 0)""",
+            """CREATE TABLE IF NOT EXISTS paper_question_rel(
+                 paper_id INT, question_id INT, score INT,
+                 PRIMARY KEY(paper_id, question_id))""",
+            """CREATE TABLE IF NOT EXISTS exam_record(
+                 id INT PRIMARY KEY AUTO_INCREMENT, user_id INT, paper_id INT,
+                 score INT, submit_time DATETIME, expire_time DATETIME, answers JSON)""",
+          ]
+          for sql in ddl:
+              cur.execute(sql)
+          c.commit(); c.close()
+          print('数据库表初始化完成')
+          PY
+
+      - name: 5. 安装 Chrome + ChromeDriver
+        uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+      - name: 5b. 写入 chromedriver 路径到 config.yaml 覆盖
+        run: echo "EXAM_CHROMEDRIVER=${{ steps.setup-chrome.outputs.chromedriver-path }}" >> $GITHUB_ENV
+
+      - name: 6. 启动 FastAPI 靶场
+        run: |
+          nohup python exam_system/run_server.py > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/docs > /dev/null; then echo "服务就绪"; break; fi
+            sleep 1
+          done
+
+      - name: 7. 执行完整流程（main.py --all）
+        run: python main.py --all
+
+      - name: 8. 生成 Allure 报告
+        if: always()
+        uses: simple-elf/allure-report-action@master
+        with:
+          allure_results: report/allure-results
+          allure_report: report/allure-report
+
+      - name: 9. 归档测试证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-evidence
+          path: |
+            screenshot/*.png
+            log/*.log
+            report/allure-results/**
+            report/allure-report/**
+            缺陷报告.md
+          if-no-files-found: ignore

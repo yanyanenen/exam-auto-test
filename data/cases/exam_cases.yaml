@@ -1,0 +1,163 @@
+# 在线考试作答模块 - 数据驱动用例（16 条）
+cases:
+  - case_id: E001
+    title: 学生获取可参加试卷列表-正常
+    category: 正常
+    endpoint: /student/paper_list
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    db_check: {table: exam_paper, where: "status=1", expect_exists: true}
+
+  - case_id: E002
+    title: 教师访问学生试卷列表-权限异常
+    category: 权限
+    endpoint: /student/paper_list
+    method: GET
+    role: teacher
+    body: {}
+    expect_code: 403
+
+  - case_id: E003
+    title: 进入已发布试卷-正常
+    category: 正常
+    endpoint: "/exam/start?paper_id=1"
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    db_check: {table: exam_record, where: "paper_id=1", expect_exists: true}
+
+  - case_id: E004
+    title: 进入未发布试卷-异常
+    category: 异常
+    endpoint: "/exam/start?paper_id=2"
+    method: GET
+    role: student
+    body: {}
+    expect_code: 1
+    expect_message: 未发布
+
+  - case_id: E005
+    title: 进入不存在试卷-异常
+    category: 异常
+    endpoint: "/exam/start?paper_id=999"
+    method: GET
+    role: student
+    body: {}
+    expect_code: 1
+
+  - case_id: E006
+    title: 重复进入同一试卷-异常
+    category: 异常
+    endpoint: "/exam/start?paper_id=1"
+    method: GET
+    role: student
+    body: {}
+    expect_code: 1
+    expect_message: 已参加过
+    precondition: start_exam_once   # 先进入一次
+
+  - case_id: E007
+    title: 提交答卷-全对得满分
+    category: 正常
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: "@LAST_RECORD@", answers: {"1":0,"2":[0,1,2],"3":0}}
+    expect_code: 0
+    precondition: start_exam_once
+    db_check: {table: exam_record, where: "score=100", expect_exists: true}
+
+  - case_id: E008
+    title: 提交答卷-全错得0分
+    category: 正常
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: "@LAST_RECORD@", answers: {"1":1,"2":[3],"3":1}}
+    expect_code: 0
+    precondition: start_exam_once
+    db_check: {table: exam_record, where: "score=0", expect_exists: true}
+
+  - case_id: E009
+    title: 提交答卷-留空部分题
+    category: 边界值
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: "@LAST_RECORD@", answers: {"1":0}}
+    expect_code: 0
+    precondition: start_exam_once
+
+  - case_id: E010
+    title: 重复提交同一记录-异常
+    category: 异常
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: "@LAST_RECORD@", answers: {"1":0}}
+    expect_code: 1
+    expect_message: 请勿重复提交
+    precondition: submit_exam_once
+
+  - case_id: E011
+    title: 提交不存在的考试记录-异常
+    category: 异常
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: 99999, answers: {"1":0}}
+    expect_code: 1
+    expect_message: 考试记录不存在
+
+  - case_id: E012
+    title: 超时提交-缺陷模式可提交/修复模式被拒
+    category: 异常
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: "@LAST_RECORD@", answers: {"1":0}}
+    expect_code: "@MODE_DEPENDENT@"   # defect=0, fixed=1
+    precondition: start_and_force_expire
+
+  - case_id: E013
+    title: 未登录进入考试-权限异常
+    category: 权限
+    endpoint: "/exam/start?paper_id=1"
+    method: GET
+    role: none
+    body: {}
+    expect_code: 401
+
+  - case_id: E014
+    title: 学生查询自己成绩-正常
+    category: 正常
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    precondition: submit_exam_once
+
+  - case_id: E015
+    title: 学生查询空成绩列表-边界
+    category: 边界值
+    endpoint: /student/my_score
+    method: GET
+    role: student
+    body: {}
+    expect_code: 0
+    db_check: {table: exam_record, where: "score IS NOT NULL", expect_exists: false}
+
+  - case_id: E016
+    title: 学生提交他人考试记录-异常
+    category: 异常
+    endpoint: /exam/submit
+    method: POST
+    role: student
+    body: {exam_record_id: "@OTHER_RECORD@", answers: {"1":0}}
+    expect_code: 1
+    expect_message: 考试记录不存在
+    precondition: other_student_start
