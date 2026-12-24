@@ -534,3 +534,18 @@ python main.py --all --mode fixed  # 切到修复模式后跑全流程
 | BUG-001/002/003 | `screenshot/FAIL_test_bug_00*.png` | 3 个缺陷的失败截图与页面源码 |
 | FIX-001/002/003 | Allure `缺陷修复验证` 分类 | 证明修复后约束生效 |
 | 全量报告 | `report/allure-report/index.html` | 汇总用例、步骤、附件与趋势 |
+
+---
+
+## 十五、课程设计评分细则对照
+
+对照《课程设计作品》评分细则（分析测试需求与编制计划 20 分 / 设计测试用例 30 分 / 执行测试用例 40 分 / 编写测试报告 10 分）逐项列出对应产物：
+
+| 评分项 | 分值 | 对应产物 | 达标情况 |
+| --- | ---: | --- | --- |
+| 分析测试需求、编制测试计划 | 20 | `测试计划.md`（含 WBS 工作分解结构、测试范围、测试环境、进度里程碑、准入准出准则、风险对策） | 六模块范围明确、WBS 逐级分解、计划可执行 |
+| 设计测试用例 | 30 | `测试用例.md`、`base/base_page.py`、`utils/utils.py`、`utils/db_util.py`、`page/` 7 个 PO、`scripts/` 12 个测试脚本、`data/` JSON + YAML 数据驱动 | 工具类/基类/PO/Selenium/数据驱动齐备；112 条用例，六模块各 ≥15（15/23/15/18/18/15） |
+| 执行测试用例 | 40 | `main.py`、`pytest.ini`、`config.py` 分级日志、`report/allure-report/`（Environment/Categories/Trend/Behaviors）、`缺陷报告.md`、`Jenkinsfile`、`.github/workflows/ci.yml`、Git 仓库 | 112 条执行：109 passed + 3 个按设计复现的预期缺陷；Categories 显示「预期缺陷 3 / 非预期失败 0」；3 个缺陷完成发现→修复→回归闭环 |
+| 编写测试报告 | 10 | `测试报告.md`、`缺陷报告.md`、`report/allure-report/index.html` | 结果统计、缺陷分析、质量结论与改进建议完整 |
+
+**实训硬性要求核对**：至少覆盖三大模块且每模块 ≥15 条（本项目覆盖 6 个模块，均 ≥15）✅；构建工具类 ✅；构建基类 ✅；PO 模式封装页面对象 ✅；数据驱动技术 ✅；日志配置 ✅；Allure 生成测试报告 ✅；Git + Jenkins / GitHub Actions 持续集成 ✅。
