@@ -17,3 +17,6 @@ report/*.xml
 .venv/
 ~$*.docx
 report/allure-history/
+
+report/ci_summary.txt
+report/ci_email.html
