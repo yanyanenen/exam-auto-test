@@ -630,4 +630,4 @@ python ci_local.py --summary  # 仅基于现有 JUnit XML 重新生成摘要与�
 
 产物：`report/ci_summary.txt`（构建摘要）、`report/ci_email.html`（邮件正文）、`report/allure-report/`（Allure 报告）。设置 `MAIL_*` 环境变量后会自动 SMTP 发送邮件，未配置时跳过发送；退出码 0 表示仅预期缺陷失败、构建成功。
 
-**本机 Git 触发闭环**：项目已配置本地裸库 `.git-remote/exam-auto-test.git` 作为 `origin`，其 `hooks/post-receive` 在每次 `git push` 后自动执行 `python ci_local.py` 完整构建，日志写入 `.git-remote/ci_hook.log`；后续若注册 GitHub 仓库，只需 `git remote set-url origin <GitHub 地址>`，由 `.github/workflows/ci.yml` 接管云端构建。
+**说明**：`origin` 当前指向 GitHub 仓库 `https://github.com/yanyanen/exam-auto-test.git`，推送后由 `.github/workflows/ci.yml` 自动执行云端构建；未推送或离线时，可用 `python ci_local.py` 在本机按同一口径验证完整构建流程。

@@ -9,6 +9,5 @@ log/
 .idea/
 .vscode/
 .DS_Store
-.git-remote/
 tools/allure.zip
 tools/allure-2.34.1/
