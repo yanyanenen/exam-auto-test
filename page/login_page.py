@@ -22,11 +22,12 @@ class LoginPage(BasePage):
 
     @allure.step("UI 登录: {username}")
     def login(self, username, password):
+        """封装完整登录业务流程：打开页面 → 输入账号密码 → 点击登录 → 等待异步结果。"""
         self.open()
         self.input_username(username)
         self.input_password(password)
         self.click(*self.testid("login-btn"))
-        return self
+        return self.wait_login_result()
 
     def get_error_message(self):
         return self.get_text(*self.testid("login-msg"))

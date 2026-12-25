@@ -74,7 +74,8 @@ ACCOUNTS = CFG.get("accounts", {
 
 # ---------------- 日志配置 ----------------
 LOG_LEVEL = _log.get("level", "INFO")
-LOG_FORMAT = _log.get("format", "%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d - %(message)s")
+LOG_FORMAT = _log.get(
+    "format", "%(asctime)s [%(levelname)s] %(filename)s(%(funcName)s:%(lineno)d) - %(message)s")
 LOG_FILE = LOG_DIR / "automation.log"
 
 # ---------------- Allure 配置 ----------------

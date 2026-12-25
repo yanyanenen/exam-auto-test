@@ -3,6 +3,12 @@ pipeline {
 
     tools { jdk 'JDK17' }
 
+    // 构建前可填写测试报告接收邮箱；SMTP 账号/授权码在 Jenkins 系统设置或 Credentials 中维护
+    parameters {
+        string(name: 'MAIL_TO', defaultValue: 'team@example.com',
+               description: '自动化测试报告接收邮箱（多个用英文逗号分隔）')
+    }
+
     // 对齐课程设计持续集成要求：每天 1-17 点每隔 3 小时轮询代码仓库
     triggers {
         pollSCM('H 1-17/3 * * *')
@@ -11,11 +17,11 @@ pipeline {
     environment {
         PYTHON          = 'python'
         EXAM_BASE_URL   = 'http://127.0.0.1:8000'
+        EXAM_TEST_MODE  = '1'
         MYSQL_BIN       = 'D:\\MySQL\\bin'
         MYSQL_PORT      = '3307'
         MYSQL_USER      = 'root'
         MYSQL_PWD       = ''
-        MAIL_TO         = 'team@example.com'
     }
 
     stages {
@@ -141,7 +147,7 @@ pipeline {
                     <p>Allure 报告：<a href="${env.BUILD_URL}/allure/">查看报告</a></p>
                     <p>注：defect 标记的 3 个用例为<strong>预期失败</strong>，用于复现系统真实缺陷，详见归档的《缺陷报告.md》。</p>
                 """,
-                mimeType: 'text/html', to: "${MAIL_TO}"
+                mimeType: 'text/html', to: "${params.MAIL_TO}"
             )
         }
         failure {
@@ -153,7 +159,7 @@ pipeline {
                     <p><b>${env.TEST_SUMMARY}</b></p>
                     <p>请查看 <a href="${env.BUILD_URL}/allure/">Allure 报告</a> 中的失败截图、页面源码与数据库记录附件。</p>
                 """,
-                mimeType: 'text/html', to: "${MAIL_TO}"
+                mimeType: 'text/html', to: "${params.MAIL_TO}"
             )
         }
     }

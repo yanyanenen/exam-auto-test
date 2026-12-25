@@ -3,11 +3,12 @@
 =====================================
 用法：
     python main.py               启动服务 + 执行测试 + 生成报告（默认等同 --all）
-    python main.py --all         同默认流程，CI 推荐入口
+    python main.py --all         同默认流程，CI 推荐入口（自动拉起 MySQL 与靶场）
     python main.py --clean       清理旧报告/日志/截图/缓存
     python main.py --server      前台启动 FastAPI 靶场
-    python main.py --test        仅执行 pytest
+    python main.py --test        自动拉起 MySQL 与靶场后仅执行 pytest
     python main.py --report      仅生成 Allure 报告
+    python main.py --report-server   启动本地静态服务查看 Allure 报告（自动打开浏览器）
     python main.py --mode defect|fixed   切换缺陷/修复模式；可与其它参数组合
 
 退出码：
@@ -16,6 +17,8 @@
     2 = 服务/配置/环境异常
 """
 import argparse
+import functools
+import json
 import os
 import shutil
 import subprocess
@@ -23,6 +26,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -85,10 +89,45 @@ def wait_port(port, host="127.0.0.1", timeout=30):
     return False
 
 
+def _server_host_port():
+    """从 config.BASE_URL 解析靶场地址，保证配置驱动一致。"""
+    parsed = urlparse(config.BASE_URL)
+    return parsed.hostname or "127.0.0.1", parsed.port or 8000
+
+
+def start_mysql():
+    """若 config.MYSQL_PORT 未监听，则启动项目专用 MySQL；返回 0 可用，2 失败。"""
+    host, port = config.MYSQL_HOST, config.MYSQL_PORT
+    if wait_port(port, host):
+        print(f"[main] MySQL 已在 {host}:{port} 运行，跳过启动")
+        return 0
+    mysqld = Path(os.getenv("EXAM_MYSQL_BIN", r"D:\MySQL\bin")) / "mysqld.exe"
+    defaults = os.getenv("EXAM_MYSQL_DEFAULTS", r"Z:\my.ini")
+    if not mysqld.exists() or not Path(defaults).exists():
+        print(f"[main] MySQL 未运行且无法自动启动（mysqld={mysqld}, defaults={defaults}）。"
+              "请先按 README 启动 MySQL，或用 EXAM_MYSQL_BIN / EXAM_MYSQL_DEFAULTS 指定路径。",
+              file=sys.stderr)
+        return 2
+    print(f"[main] 启动 MySQL ({host}:{port})...")
+    (ROOT / "log").mkdir(parents=True, exist_ok=True)
+    with open(ROOT / "log" / "server_console.log", "a", encoding="utf-8") as log:
+        subprocess.Popen(
+            [str(mysqld), f"--defaults-file={defaults}"], cwd=ROOT,
+            stdout=log, stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+        )
+    if not wait_port(port, host, timeout=30):
+        print("[main] MySQL 启动失败，请查看 log/server_console.log", file=sys.stderr)
+        return 2
+    print(f"[main] MySQL 就绪: {host}:{port}/{config.MYSQL_DATABASE}")
+    return 0
+
+
 def start_server():
     """后台启动靶场服务；返回 0 表示可用，2 表示启动失败。"""
-    if wait_port(8000):
-        print("[main] 靶场已在 8000 端口运行，跳过启动")
+    host, port = _server_host_port()
+    if wait_port(port, host):
+        print(f"[main] 靶场已在 {host}:{port} 运行，跳过启动")
         return 0
     print("[main] 启动 FastAPI 靶场...")
     (ROOT / "log").mkdir(parents=True, exist_ok=True)
@@ -98,10 +137,10 @@ def start_server():
             stdout=log, stderr=subprocess.STDOUT,
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
         )
-    if not wait_port(8000, timeout=30):
+    if not wait_port(port, host, timeout=30):
         print("[main] 靶场启动失败，请查看 log/server_console.log", file=sys.stderr)
         return 2
-    print("[main] 靶场就绪: http://127.0.0.1:8000/docs")
+    print(f"[main] 靶场就绪: http://{host}:{port}/docs")
     return 0
 
 
@@ -173,10 +212,38 @@ def save_history_backup():
         shutil.copytree(src, backup)
 
 
+def prepare_allure_metadata():
+    """写入 Allure Environment 与 Categories 元数据，避免报告显示为空。"""
+    results = ROOT / "report" / "allure-results"
+    results.mkdir(parents=True, exist_ok=True)
+    env_lines = [
+        f"OS={os.name} ({sys.platform})",
+        f"Python={sys.version.split()[0]}",
+        "Framework=Selenium 4.52 + pytest 9.2 + allure-pytest 2.16",
+        "Browser=Google Chrome (webdriver-manager 自动匹配)",
+        "Database=MySQL 8.0.46 (exam_db)",
+        "Execute=python main.py --all",
+        "Mode=defect_mode (BUG-001/002/003 按设计复现)",
+    ]
+    (results / "environment.properties").write_text(
+        "\n".join(env_lines) + "\n", encoding="utf-8")
+    categories = [
+        {"name": "预期缺陷复现（缺陷模式）",
+         "matchedStatuses": ["failed"],
+         "messageRegex": ".*BUG-00[123].*"},
+        {"name": "产品缺陷", "matchedStatuses": ["failed"]},
+        {"name": "测试脚本错误", "matchedStatuses": ["broken"]},
+        {"name": "跳过用例", "matchedStatuses": ["skipped"]},
+    ]
+    (results / "categories.json").write_text(
+        json.dumps(categories, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def generate_report():
     """生成 Allure HTML 报告；跨平台逐级回退，返回 0 成功，1 失败。"""
     print("[main] 生成 Allure 报告...")
     keep_history()
+    prepare_allure_metadata()
     results = "report/allure-results"
     output = "report/allure-report"
     local_bin = ROOT / "tools" / "allure-2.34.1" / "bin"
@@ -222,6 +289,32 @@ def generate_report():
     return 1
 
 
+def serve_report():
+    """用本地静态服务打开 report/allure-report，避免 allure open 路径错误导致 404。"""
+    import http.server
+    import socketserver
+
+    report_dir = ROOT / "report" / "allure-report"
+    if not (report_dir / "index.html").exists():
+        print("[main] 未找到 Allure 报告，请先执行 python main.py --report", file=sys.stderr)
+        return 2
+    port = int(os.getenv("EXAM_REPORT_PORT", "8766"))
+    handler = functools.partial(
+        http.server.SimpleHTTPRequestHandler, directory=str(report_dir))
+    socketserver.TCPServer.allow_reuse_address = True
+    url = f"http://127.0.0.1:{port}/index.html"
+    with socketserver.TCPServer(("127.0.0.1", port), handler) as httpd:
+        print(f"[main] Allure 报告已启动: {url}（按 Ctrl+C 停止）")
+        if not config.HEADLESS:
+            from utils import open_in_browser
+            open_in_browser(url)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
 def open_demo_page(target):
     """有界面演示模式：自动用默认浏览器打开系统首页或 Allure 报告。
 
@@ -246,13 +339,13 @@ def set_mode(mode):
     """切换缺陷/修复模式。defect=True，fixed=False。"""
     import requests
 
-    rc = start_server()
+    rc = start_mysql() or start_server()
     if rc != 0:
         return rc
     value = (mode == "defect")
     try:
         resp = requests.put(
-            "http://127.0.0.1:8000/api/test/defect_mode",
+            f"{config.API_BASE_URL}/test/defect_mode",
             json={"defect_mode": value}, timeout=5,
         )
         resp.raise_for_status()
@@ -268,13 +361,14 @@ def main():
     parser.add_argument("--server", action="store_true", help="前台启动靶场服务")
     parser.add_argument("--test", action="store_true", help="执行测试")
     parser.add_argument("--report", action="store_true", help="生成 Allure 报告")
+    parser.add_argument("--report-server", action="store_true", help="启动本地静态服务查看 Allure 报告")
     parser.add_argument("--clean", action="store_true", help="清理旧报告/日志/截图")
     parser.add_argument("--all", action="store_true", help="清理+服务+测试+报告全流程")
     parser.add_argument("--mode", choices=["defect", "fixed"], help="运行时切换缺陷/修复模式")
     args = parser.parse_args()
 
     mode_only = args.mode and not (args.server or args.test or args.report
-                                   or args.clean or args.all)
+                                   or args.report_server or args.clean or args.all)
     if args.mode:
         rc = set_mode(args.mode)
         if mode_only:
@@ -285,15 +379,19 @@ def main():
     if args.server:
         from exam_system.run_server import app
         import uvicorn
-        uvicorn.run(app, host="127.0.0.1", port=8000)
+        host, port = _server_host_port()
+        uvicorn.run(app, host=host, port=port)
         return 0
 
-    do_all = args.all or not (args.test or args.report or args.clean)
+    if args.report_server:
+        return serve_report()
+
+    do_all = args.all or not (args.test or args.report or args.report_server or args.clean)
     if do_all:
         rc = clean_artifacts()
         if rc != 0:
             return rc
-        rc = start_server()
+        rc = start_mysql() or start_server()
         if rc != 0:
             return rc
         open_demo_page("system")
@@ -307,6 +405,8 @@ def main():
     if args.clean:
         rc = clean_artifacts() or rc
     if args.test:
+        rc = start_mysql() or rc
+        rc = start_server() or rc
         rc = run_tests() or rc
     if args.report:
         rc = generate_report() or rc

@@ -4,11 +4,10 @@ UI + 接口 + 数据库三重断言，沿用项目既有的 reset_data 数据隔
 """
 import allure
 import pytest
-import requests
 
 import config
 from page import UserPage
-from utils import ApiClient, DBUtil, check
+from utils import ApiClient, DBUtil, check, request_raw
 
 NEW_USER = "testuiadmin001"
 
@@ -47,7 +46,6 @@ class TestUserAdmin:
     def test_add_user_success(self, admin_driver):
         page = UserPage(admin_driver)
         with allure.step("UI：填写表单新增学生账号"):
-            page.open()
             page.add_user(NEW_USER, "123456", "student", "测试账号", "13800009999")
             msg = page.wait_message("新增成功")
             check("新增成功" in msg, "新增成功提示未出现", context=msg)
@@ -72,7 +70,6 @@ class TestUserAdmin:
             "VALUES(%s,'123456','student','已存在',1)", (NEW_USER,))
         page = UserPage(admin_driver)
         with allure.step("UI：用重复用户名新增，提示已存在"):
-            page.open()
             page.add_user(NEW_USER, "123456", "student", "", "13800009999")
             msg = page.wait_message("该用户名已存在")
             check("该用户名已存在" in msg, "应提示用户名已存在", context=msg)
@@ -141,20 +138,14 @@ class TestUserAdmin:
         token = None
         if role != "none":
             account = config.ACCOUNTS[role]
-            resp = requests.post(
-                f"{config.API_BASE_URL}/user/login",
-                json={"username": account["username"], "password": account["password"]},
-                timeout=15)
-            token = resp.json().get("data", {}).get("token")
+            _, payload = request_raw("POST", "/user/login", body={
+                "username": account["username"], "password": account["password"]})
+            token = payload.get("data", {}).get("token")
 
         with allure.step(f"以 {role} 身份请求 /admin/user/list"):
-            headers = {"Content-Type": "application/json"}
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-            resp = requests.get(
-                f"{config.API_BASE_URL}/admin/user/list", headers=headers, timeout=15)
-            check(resp.status_code == expected,
-                  f"{role} 应返回 HTTP {expected}", context=resp.status_code)
+            status, payload = request_raw("GET", "/admin/user/list", token=token)
+            check(status == expected,
+                  f"{role} 应返回 HTTP {expected}", context=(status, payload))
 
     @pytest.mark.parametrize("body,expected_msg", [
         ({"username": "admin@01", "password": "123456", "role": "student"},
@@ -191,18 +182,11 @@ class TestUserAdmin:
             token = None
             if role != "none":
                 account = config.ACCOUNTS[role]
-                resp = requests.post(
-                    f"{config.API_BASE_URL}/user/login",
-                    json={"username": account["username"], "password": account["password"]},
-                    timeout=15)
-                token = resp.json().get("data", {}).get("token")
+                _, payload = request_raw("POST", "/user/login", body={
+                    "username": account["username"], "password": account["password"]})
+                token = payload.get("data", {}).get("token")
             with allure.step(f"以 {role} 身份调用新增用户接口"):
-                headers = {"Content-Type": "application/json"}
-                if token:
-                    headers["Authorization"] = f"Bearer {token}"
-                resp = requests.post(
-                    f"{config.API_BASE_URL}/admin/user/add", headers=headers,
-                    json={"username": "testuiperm", "password": "123456", "role": "student"},
-                    timeout=15)
-                check(resp.status_code == expected,
-                      f"{role} 调用新增用户接口应返回 {expected}", context=resp.status_code)
+                status, payload = request_raw("POST", "/admin/user/add", token=token, body={
+                    "username": "testuiperm", "password": "123456", "role": "student"})
+                check(status == expected,
+                      f"{role} 调用新增用户接口应返回 {expected}", context=(status, payload))

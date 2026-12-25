@@ -13,6 +13,9 @@ Swagger 文档: /docs
   BUG-001: 已发布试卷仍可通过接口增删题目（应禁止）
   BUG-002: 被试卷引用的试题仍可被删除（应禁止）
   BUG-003: 考试提交接口未校验服务端截止时间（应禁止）
+【安全说明】本系统为教学测试靶场，用户密码以明文存储、SECRET 为固定测试密钥；
+  /api/test/* 测试辅助接口仅在 EXAM_TEST_MODE != 0 时注册，部署到非测试环境时
+  设置 EXAM_TEST_MODE=0 即可使全部测试接口返回 404。
 """
 import base64
 import copy
@@ -45,6 +48,13 @@ from backend.config import database as db_config  # 业务数据库连接（back
 # 缺陷模式开关：True=保留植入缺陷；False=启用业务约束（修复后行为）
 # 可通过 /api/test/defect_mode 接口在运行时切换
 DEFECT_MODE = config.DEFECT_MODE
+# 测试辅助接口开关：非测试环境设置 EXAM_TEST_MODE=0 后 /api/test/* 全部返回 404
+TEST_MODE = os.getenv("EXAM_TEST_MODE", "1") != "0"
+
+
+def require_test_mode():
+    if not TEST_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
 
 # 启动时确保库表存在
 db_config.init_db()
@@ -587,12 +597,14 @@ def admin_reset_pwd(request: Request, body: dict):
 # ---------------------------------------------------------------------------
 @app.post("/api/test/reset")
 def test_reset():
+    require_test_mode()
     reset_db()
     return ok({"message": "测试数据已重置(MySQL)"})
 
 
 @app.get("/api/test/snapshot")
 def test_snapshot():
+    require_test_mode()
     return ok({
         "user": rows("SELECT * FROM user"),
         "question": rows("SELECT * FROM question"),
@@ -604,6 +616,7 @@ def test_snapshot():
 
 @app.post("/api/test/force_expire")
 def test_force_expire():
+    require_test_mode()
     """测试辅助：把所有考试记录截止时间改为过去，验证 BUG-003。"""
     cur = exec_sql("UPDATE exam_record SET expire_time='2020-01-01 00:00:00'")
     return ok({"expired": cur})
@@ -611,12 +624,14 @@ def test_force_expire():
 
 @app.get("/api/test/defect_mode")
 def get_defect_mode():
+    require_test_mode()
     """查询当前缺陷模式。"""
     return ok({"defect_mode": DEFECT_MODE})
 
 
 @app.put("/api/test/defect_mode")
 def set_defect_mode(body: dict):
+    require_test_mode()
     """运行时切换缺陷模式：true=保留缺陷；false=启用修复后的业务约束。"""
     global DEFECT_MODE
     mode = body.get("defect_mode")

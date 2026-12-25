@@ -9,20 +9,14 @@ import copy
 
 import allure
 import pytest
-import requests
 
 import config
-from utils import ApiClient, DBUtil, check, read_json, log
-
-BASE = config.API_BASE_URL
+from utils import ApiClient, DBUtil, check, read_yaml, request_raw, log
 
 
 def load_cases(filename):
-    import yaml
-    from pathlib import Path
-    path = Path(config.DATA_DIR) / "cases" / filename
-    with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)["cases"]
+    """调用 utils 层的 read_yaml 读取外置用例，脚本本身不硬编码测试数据。"""
+    return read_yaml(f"cases/{filename}", key="cases")
 
 
 QUESTION_CASES = load_cases("question_cases.yaml")
@@ -44,28 +38,12 @@ MODULE_FEATURE = {
 }
 
 
-def raw_request(method, endpoint, token=None, body=None):
-    """直接发请求，保留 HTTP 状态码（便于断言 401/403）。"""
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    kwargs = {"headers": headers, "timeout": 15}
-    if body is not None:
-        kwargs["json"] = body
-    resp = requests.request(method, BASE + endpoint, **kwargs)
-    try:
-        payload = resp.json()
-    except ValueError:
-        payload = {"message": resp.text}
-    return resp.status_code, payload
-
-
 def login_token(role):
     """按角色登录拿 token；none 返回空。"""
     if role == "none":
         return None
     account = config.ACCOUNTS[role]
-    _, payload = raw_request("POST", "/user/login", body={
+    _, payload = request_raw("POST", "/user/login", body={
         "username": account["username"], "password": account["password"],
     })
     return payload.get("data", {}).get("token")
@@ -78,14 +56,14 @@ def apply_precondition(pre, ctx):
     if pre == "start_exam_once":
         token = ctx["tokens"].get("student") or login_token("student")
         ctx["tokens"]["student"] = token
-        _, payload = raw_request("GET", "/exam/start?paper_id=1", token=token)
+        _, payload = request_raw("GET", "/exam/start?paper_id=1", token=token)
         ctx["last_record_id"] = payload.get("data", {}).get("exam_record_id")
     elif pre == "submit_exam_once":
         token = ctx["tokens"].get("student") or login_token("student")
         ctx["tokens"]["student"] = token
-        _, started = raw_request("GET", "/exam/start?paper_id=1", token=token)
+        _, started = request_raw("GET", "/exam/start?paper_id=1", token=token)
         rid = started.get("data", {}).get("exam_record_id")
-        raw_request("POST", "/exam/submit", token=token, body={
+        request_raw("POST", "/exam/submit", token=token, body={
             "exam_record_id": rid,
             "answers": {"1": 0, "2": [0, 1, 2], "3": 0},
         })
@@ -93,53 +71,51 @@ def apply_precondition(pre, ctx):
     elif pre == "start_and_force_expire":
         token = ctx["tokens"].get("student") or login_token("student")
         ctx["tokens"]["student"] = token
-        _, started = raw_request("GET", "/exam/start?paper_id=1", token=token)
+        _, started = request_raw("GET", "/exam/start?paper_id=1", token=token)
         ctx["last_record_id"] = started.get("data", {}).get("exam_record_id")
-        raw_request("POST", "/test/force_expire", token=token)
+        request_raw("POST", "/test/force_expire", token=token)
     elif pre == "other_student_start":
         # 用管理员创建一个辅助学生，进入考试产生"他人记录"
         admin_token = ctx["tokens"].get("admin") or login_token("admin")
         ctx["tokens"]["admin"] = admin_token
-        raw_request("POST", "/admin/user/add", token=admin_token, body={
+        request_raw("POST", "/admin/user/add", token=admin_token, body={
             "username": "student02", "password": "123456", "role": "student",
         })
-        other_token = login_token("student")  # 占位：下面用 student02 登录
-        _, payload = raw_request("POST", "/user/login", body={
+        _, payload = request_raw("POST", "/user/login", body={
             "username": "student02", "password": "123456",
         })
         other_token = payload.get("data", {}).get("token")
-        _, started = raw_request("GET", "/exam/start?paper_id=1", token=other_token)
+        _, started = request_raw("GET", "/exam/start?paper_id=1", token=other_token)
         ctx["other_record_id"] = started.get("data", {}).get("exam_record_id")
 
 
+def _resolve_placeholders(value, ctx):
+    """递归替换任意层级字典/列表中的记录 ID 占位符。"""
+    if value == "@LAST_RECORD@":
+        return ctx.get("last_record_id")
+    if value == "@OTHER_RECORD@":
+        return ctx.get("other_record_id")
+    if isinstance(value, dict):
+        return {k: _resolve_placeholders(v, ctx) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_resolve_placeholders(item, ctx) for item in value]
+    return value
+
+
 def resolve_body(body, ctx):
-    """替换请求体中的占位符与重复字符标记。"""
+    """替换请求体中的占位符与重复字符标记，不修改 YAML 原始数据。"""
     body = copy.deepcopy(body)
-    for key in list(body):
-        if key.startswith("_"):
-            continue
     repeat_title = body.pop("_repeat_title", None)
     repeat_analysis = body.pop("_repeat_analysis", None)
     if repeat_title:
         body["title"] = body.get("title", "") * repeat_title
     if repeat_analysis:
         body["analysis"] = body.get("analysis", "") * repeat_analysis
-    for k, v in list(body.items()):
-        if v == "@LAST_RECORD@":
-            body[k] = ctx.get("last_record_id")
-        elif v == "@OTHER_RECORD@":
-            body[k] = ctx.get("other_record_id")
-        elif isinstance(v, dict):
-            for kk, vv in list(v.items()):
-                if vv == "@LAST_RECORD@":
-                    v[kk] = ctx.get("last_record_id")
-                elif vv == "@OTHER_RECORD@":
-                    v[kk] = ctx.get("other_record_id")
-    return body
+    return _resolve_placeholders(body, ctx)
 
 
 def current_defect_mode():
-    _, payload = raw_request("GET", "/test/defect_mode")
+    _, payload = request_raw("GET", "/test/defect_mode")
     return payload.get("data", {}).get("defect_mode", True)
 
 
@@ -173,7 +149,7 @@ class TestDataDriven:
         body = resolve_body(case["body"], ctx)
 
         with allure.step(f"调用接口 {case['method']} {case['endpoint']}（角色={role}）"):
-            status, payload = raw_request(case["method"], case["endpoint"], token, body)
+            status, payload = request_raw(case["method"], case["endpoint"], token, body)
             allure.attach(
                 f"HTTP {status}\n{payload}", name="接口响应",
                 attachment_type=allure.attachment_type.TEXT,

@@ -1,4 +1,4 @@
-name: 在线考试系统自动化测试（Jenkins 备选 CI）
+name: Git 持续集成与邮件通知（GitHub Actions）
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 1-17/3 * * *'   # 每天 1-17 点每隔 3 小时构建一次
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -34,6 +37,9 @@ jobs:
       EXAM_MYSQL_DB: exam_db
       EXAM_BASE_URL: http://127.0.0.1:8000
       EXAM_HEADLESS: 'true'
+      EXAM_TEST_MODE: '1'
+      # 通过 env 中转 secrets，供邮件步骤的 if 条件判断是否已配置邮箱
+      MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
 
     steps:
       - name: 1. 拉取代码
@@ -87,7 +93,7 @@ jobs:
       - name: 5. 安装 Chrome + ChromeDriver
         uses: browser-actions/setup-chrome@v1
         id: setup-chrome
-      - name: 5b. 写入 chromedriver 路径到 config.yaml 覆盖
+      - name: 5b. 写入 chromedriver 路径到环境变量
         run: echo "EXAM_CHROMEDRIVER=${{ steps.setup-chrome.outputs.chromedriver-path }}" >> $GITHUB_ENV
 
       - name: 6. 启动 FastAPI 靶场
@@ -99,24 +105,101 @@ jobs:
           done
 
       - name: 7. 执行完整流程（main.py --all）
+        id: run_tests
         run: python main.py --all
 
-      - name: 8. 生成 Allure 报告
+      - name: 8. 统计 JUnit 结果并生成邮件摘要
+        if: always()
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          path = 'report/pytest-results.xml'
+          expected_defects = {
+              'test_bug_001_published_paper_editable',
+              'test_bug_002_referenced_question_deletable',
+              'test_bug_003_expired_exam_submit_allowed',
+          }
+          total = passed = failed = skipped = expected_failed = 0
+          unexpected = []
+          if os.path.exists(path):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  total += 1
+                  tags = {child.tag for child in case}
+                  if 'skipped' in tags:
+                      skipped += 1
+                  elif 'failure' in tags or 'error' in tags:
+                      failed += 1
+                      name = case.get('name', '')
+                      if name in expected_defects:
+                          expected_failed += 1
+                      else:
+                          unexpected.append(name)
+                  else:
+                      passed += 1
+          summary = (f"用例总数={total}，通过={passed}，失败={failed}，跳过={skipped}"
+                     f"（预期缺陷复现={expected_failed}，非预期失败={len(unexpected)}）")
+          print(summary)
+          with open('ci_summary.txt', 'w', encoding='utf-8') as f:
+              f.write(summary)
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write(f"TEST_SUMMARY={summary}\n")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              f.write(f"## 自动化测试摘要\n\n{summary}\n\n")
+              if unexpected:
+                  f.write("### 非预期失败用例\n\n" + "\n".join(f"- {n}" for n in unexpected) + "\n")
+          if unexpected:
+              with open('ci_unexpected.txt', 'w', encoding='utf-8') as f:
+                  f.write('\n'.join(unexpected))
+          PY
+
+      - name: 9. 生成 Allure 报告
         if: always()
         uses: simple-elf/allure-report-action@master
         with:
           allure_results: report/allure-results
           allure_report: report/allure-report
 
-      - name: 9. 归档测试证据
+      - name: 10. 归档测试证据
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-evidence
+          retention-days: 30
           path: |
             screenshot/*.png
             log/*.log
+            report/pytest-results.xml
+            ci_summary.txt
+            ci_unexpected.txt
             report/allure-results/**
             report/allure-report/**
             缺陷报告.md
           if-no-files-found: ignore
+
+      - name: 11. 邮件发送测试结果
+        # 在仓库 Settings > Secrets and variables > Actions 配置邮箱 Secrets 后自动发送；
+        # 未配置时跳过本步骤，不影响持续集成构建结果。
+        if: always() && env.MAIL_USERNAME != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "【Git 持续集成】${{ job.status == 'success' && '构建成功' || '构建失败' }} - ${{ github.repository }} #${{ github.run_number }}"
+          to: ${{ secrets.MAIL_TO }}
+          from: ${{ secrets.MAIL_FROM }}
+          html_body: |
+            <h3>在线考试系统自动化测试 · Git 持续集成通知</h3>
+            <p>仓库：${{ github.repository }}　分支：${{ github.ref_name }}　构建号：#${{ github.run_number }}</p>
+            <p>构建状态：<b>${{ job.status == 'success' && '成功' || '失败' }}</b></p>
+            <p>测试结果：<b>${{ env.TEST_SUMMARY }}</b></p>
+            <p>构建详情：<a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">查看本次 CI 运行</a></p>
+            <p>Allure 报告：在本次构建的 Artifacts 中下载 <code>test-evidence</code>，打开 <code>report/allure-report/index.html</code>；含失败截图、页面源码、运行日志与数据库校验附件。</p>
+            <p>说明：3 个 BUG 用例为<strong>预期失败</strong>，用于复现系统真实缺陷，详见附件《缺陷报告.md》；非预期失败为 0 时构建视为通过。</p>
+          attachments: |
+            report/pytest-results.xml
+            缺陷报告.md

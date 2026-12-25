@@ -4,36 +4,16 @@ M1 用户与权限 - 接口层用例（11 条）：登录边界、token 校验�
 """
 import allure
 import pytest
-import requests
 
 import config
-from utils import ApiClient, DBUtil, check, log
-
-
-BASE = config.API_BASE_URL
-
-
-def raw_request(method, endpoint, token=None, body=None):
-    """保留 HTTP 状态码，便于断言 401/403。"""
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    kwargs = {"headers": headers, "timeout": 15}
-    if body is not None:
-        kwargs["json"] = body
-    resp = requests.request(method, BASE + endpoint, **kwargs)
-    try:
-        payload = resp.json()
-    except ValueError:
-        payload = {"message": resp.text}
-    return resp.status_code, payload
+from utils import ApiClient, DBUtil, check, log, request_raw
 
 
 def login_token(role):
     account = config.ACCOUNTS.get(role)
     if not account:
         return None
-    _, payload = raw_request("POST", "/user/login", body={
+    _, payload = request_raw("POST", "/user/login", body={
         "username": account["username"], "password": account["password"]})
     return payload.get("data", {}).get("token")
 
@@ -68,7 +48,7 @@ class TestAuthApi:
     @allure.title("A009 - 未携带 token 调用 /user/current 返回未登录")
     def test_current_without_token(self):
         with allure.step("不携带 token 请求 /user/current"):
-            code, payload = raw_request("GET", "/user/current")
+            code, payload = request_raw("GET", "/user/current")
             check(code == 200 and payload["code"] != 0,
                   "未登录时 current 应返回业务失败", context=(code, payload))
 
@@ -93,7 +73,7 @@ class TestAuthApi:
     def test_role_permission_matrix(self, role, endpoint, expected):
         token = login_token(role)
         with allure.step(f"以 {role} 身份请求 {endpoint}"):
-            code, payload = raw_request("GET", endpoint, token=token)
+            code, payload = request_raw("GET", endpoint, token=token)
             check(code == expected, f"{role} 访问 {endpoint} 应返回 {expected}",
                   context=(code, payload))
 

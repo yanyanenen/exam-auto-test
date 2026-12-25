@@ -8,6 +8,8 @@
   - 因此 pytest -q 出现 3 failed 属于预期结果，构建不应据此判定项目失败。
 缺陷清单见项目根目录《缺陷报告.md》。
 """
+from datetime import datetime
+
 import allure
 import pytest
 
@@ -50,6 +52,8 @@ class TestDefects:
             qid = added["data"]["question_id"]
 
         with allure.step("对已发布试卷执行加题（断言应被拒绝）"):
+            before_rel = DBUtil.query_one(
+                "SELECT COUNT(*) c FROM paper_question_rel WHERE paper_id=1")["c"]
             result = self.api.post("/exam_paper/add_question", json={
                 "paper_id": 1, "question_id": qid, "score": 10,
             })
@@ -57,6 +61,17 @@ class TestDefects:
             assert result["code"] != 0, (
                 f"[BUG-001] 已发布试卷仍可修改题目，接口返回: {result}"
             )
+
+        with allure.step("数据库断言：已发布试卷题目数与总分不应变化"):
+            after_rel = DBUtil.query_one(
+                "SELECT COUNT(*) c, SUM(score) s FROM paper_question_rel WHERE paper_id=1")
+            detail = self.api.get("/exam_paper/detail?paper_id=1")["data"]
+            allure.attach(
+                f"before_rel={before_rel}, after_rel={after_rel}, total_score={detail['paper']['total_score']}",
+                name="BUG-001 数据库证据", attachment_type=allure.attachment_type.TEXT,
+            )
+            assert after_rel["c"] == before_rel, "[BUG-001] 已发布试卷的题目关联被修改"
+            assert after_rel["s"] == detail["paper"]["total_score"], "[BUG-001] 题目总分与试卷总分不一致"
 
     @allure.title("BUG-002 被试卷引用的试题仍可删除（应禁止）")
     @allure.issue("BUG-002")
@@ -117,8 +132,9 @@ class TestDefects:
                 "SELECT expire_time FROM exam_record ORDER BY id DESC LIMIT 1")
             log.error("BUG-003 数据库截止时间: %s", expired)
             expire = expired["expire_time"]
-            expire_year = expire.year if hasattr(expire, "year") else int(str(expire)[:4])
-            assert expire_year < 2026, "前置条件：截止时间应在过去"
+            expire_dt = (expire if isinstance(expire, datetime)
+                         else datetime.fromisoformat(str(expire)))
+            assert expire_dt < datetime.now(), "前置条件：截止时间应在过去"
 
         with allure.step("UI 篡改前端倒计时显示为 00:00 后提交"):
             page.set_timer_text("00:00")

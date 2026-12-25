@@ -49,7 +49,7 @@ defect_mode: true
 
 logging:
   level: "INFO"
-  format: "%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d - %(message)s"
+  format: "%(asctime)s [%(levelname)s] %(filename)s(%(funcName)s:%(lineno)d) - %(message)s"
 
 allure:
   results_dir: "report/allure-results"

@@ -6,6 +6,7 @@ import logging
 import os
 import subprocess
 import webbrowser
+from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict
 
@@ -34,7 +35,9 @@ def get_logger(name: str = "automation") -> logging.Logger:
     console.setFormatter(formatter)
     logger.addHandler(console)
 
-    file_handler = logging.FileHandler(config.LOG_FILE, encoding="utf-8")
+    file_handler = TimedRotatingFileHandler(
+        config.LOG_FILE, when="midnight", interval=1, backupCount=7,
+        encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
@@ -187,6 +190,19 @@ def read_json(filename: str) -> Any:
     return data
 
 
+def read_yaml(filename: str, key: str = None) -> Any:
+    """从 data 目录读取 YAML 测试数据；传入 key 时返回该节点，便于取 cases 列表。"""
+    import yaml
+
+    path = Path(filename)
+    if not path.is_absolute():
+        path = config.DATA_DIR / filename
+    with open(path, "r", encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+    log.info("读取测试数据: %s", path.name)
+    return data[key] if key else data
+
+
 # ---------------------------------------------------------------------------
 # 弹窗处理
 # ---------------------------------------------------------------------------
@@ -213,6 +229,30 @@ def get_alert_text(driver, accept: bool = True, timeout: int = None) -> str:
 # ---------------------------------------------------------------------------
 # 接口客户端（UI + 接口混合断言的核心）
 # ---------------------------------------------------------------------------
+def request_raw(method, endpoint, token=None, body=None, params=None, timeout=15):
+    """直接发送 HTTP 请求并返回 (status_code, payload)，保留 401/403 等原始状态码。
+
+    供权限矩阵、数据驱动等需要断言 HTTP 状态码的用例复用，避免各测试脚本重复拼装请求。
+    """
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    kwargs = {"headers": headers, "timeout": timeout}
+    if body is not None:
+        kwargs["json"] = body
+    if params is not None:
+        kwargs["params"] = params
+    url = f"{config.API_BASE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
+    log.debug("原始接口请求 %s %s body=%s params=%s", method, endpoint, body, params)
+    resp = requests.request(method, url, **kwargs)
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = {"message": resp.text}
+    log.info("原始接口 %s %s -> HTTP %s", method, endpoint, resp.status_code)
+    return resp.status_code, payload
+
+
 class ApiClient:
     """轻量 HTTP 客户端：自动携带 token，统一解析 {code,message,data}。"""
 

@@ -37,14 +37,10 @@ class TestLogin:
     )
     def test_login_ui_and_api(self, case_id, title, username, password,
                               expect_success, expect_role, expect_msg, driver):
-        # ---------- 1. UI 操作 ----------
+        # ---------- 1. UI 操作（通过 LoginPage 业务方法，不直接传原始定位符） ----------
         login_page = LoginPage(driver)
-        login_page.open()
         with allure.step(f"UI 输入账号 {username} 与密码并点击登录"):
-            login_page.input_text("id", "username", username)
-            login_page.input_text("id", "password", password)
-            login_page.click("css selector", '[data-testid="login-btn"]')
-            login_page.wait_login_result()
+            login_page.login(username, password)
 
         # ---------- 2. UI 断言 ----------
         with allure.step("断言 UI 跳转与提示信息"):

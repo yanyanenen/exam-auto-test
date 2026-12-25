@@ -10,6 +10,7 @@ class UserPage(BasePage):
         return self
 
     def add_user(self, username, password, role="student", name="", phone=""):
+        self.open()
         self.input_text(*self.testid("new-username"), username)
         self.input_text(*self.testid("new-password"), password)
         self.select_option(*self.testid("new-role"), role)

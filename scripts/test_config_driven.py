@@ -6,7 +6,6 @@ import allure
 import pytest
 
 import config
-from utils import ApiClient
 from page import LoginPage
 
 
@@ -24,11 +23,7 @@ class TestConfigDriven:
 
         with allure.step("UI 使用该账号登录"):
             login = LoginPage(driver)
-            login.open()
-            login.input_text("id", "username", account["username"])
-            login.input_text("id", "password", account["password"])
-            login.click("css selector", '[data-testid="login-btn"]')
-            login.wait_login_result()
+            login.login(account["username"], account["password"])
 
         assert login.is_login_success(), "yaml 配置的教师账号应能登录成功"
 

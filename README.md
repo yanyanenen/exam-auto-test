@@ -11,7 +11,7 @@
 | 文档 | 说明 |
 | --- | --- |
 | [测试计划.md](测试计划.md) | 测试范围、环境、策略、进度、准入准出与风险分析 |
-| [测试用例.md](测试用例.md) | 六模块共 112 条用例清单（六模块各 ≥15 条）与等价类/边界值设计 |
+| [测试用例.md](测试用例.md) | 六模块共 114 条用例清单（六模块各 ≥15 条，含 2 条端到端业务流程）与等价类/边界值设计 |
 | [测试报告.md](测试报告.md) | 执行结果、缺陷统计、质量评价、结论与建议 |
 | [缺陷报告.md](缺陷报告.md) | 3 个真实缺陷的复现步骤、证据与修复回归闭环 |
 
@@ -43,12 +43,12 @@ pip install -r requirements.txt
 | VS Code / IDEA 前端 | ✅ 静态 HTML + data-testid | 8 个页面（含用户管理页），元素均带稳定 `data-testid`，便于 Selenium 定位 |
 | MySQL + DBeaver | ✅ MySQL 8.0.46 | 数据库已接入；DBeaver 为可视化工具，按需自行安装 |
 | PyCharm + Python | ✅ Python 3.14 + `.venv` | 依赖锁定精确版本，避免解析冲突 |
-| pytest / selenium / allure-pytest / pymysql | ✅ 全部安装 | 已实测：`109 passed, 3 failed(预期缺陷)`，共 112 条 |
+| pytest / selenium / allure-pytest / pymysql | ✅ 全部安装 | 已实测：`111 passed, 3 failed(预期缺陷)`，共 114 条 |
 | **pyyaml + yaml 配置** | ✅ `config.yaml` + `config/config.yaml` | 账号/地址/浏览器在根配置，数据库配置独立到 `config/config.yaml`；环境变量可覆盖 |
 | Allure CLI | ✅ 内置 2.34.1 + JDK | `bash tools/run_allure.sh` 一键生成，未安装时自动跳过由 CI 插件生成 |
 | Chrome + ChromeDriver | ✅ 已用 | 默认有界面模式自动弹出 Chrome 窗口；系统首页与 Allure 报告自动用 Google Chrome 打开；CI 用 `EXAM_HEADLESS=true` 切无头 |
 | Jenkins | ✅ `Jenkinsfile` | 适配 MySQL + 分层测试 + 统计邮件 |
-| **GitHub Actions（备选）** | ✅ `.github/workflows/ci.yml` | MySQL service + Chrome + Allure 归档，push/定时触发 |
+| **GitHub Actions（Git 持续集成）** | ✅ `.github/workflows/ci.yml` | Git push/PR/定时/手动触发，MySQL service + Chrome + Allure 归档 + SMTP 邮件发送测试结果 |
 | Postman / Xmind / Snipaste | 外部工具 | 可选辅助，不影响代码交付 |
 
 ### 2. 启动 MySQL 与测试靶场（被测系统）
@@ -67,6 +67,8 @@ python exam_system/run_server.py
 ```
 
 > 数据库连接参数可用环境变量覆盖：`EXAM_MYSQL_HOST/PORT/USER/PWD/DB`（默认 127.0.0.1 / 3307 / root / 空 / exam_db）。
+>
+> **一键自动拉起**：`python main.py --all`（或 `--test`）在 3307 端口未监听时会自动启动上述 MySQL，在 8000 端口未监听时自动启动 FastAPI；MySQL 路径不符时可用 `EXAM_MYSQL_BIN`（指向 `mysqld.exe` 所在目录）与 `EXAM_MYSQL_DEFAULTS`（指向 `my.ini`）覆盖。直接运行 `pytest` 时 `scripts/conftest.py` 也会先检查并自动拉起这两个依赖服务，不再出现上百条用例逐个报连接拒绝的情况。
 
 启动后访问：
 
@@ -121,8 +123,11 @@ pytest scripts/test_login.py scripts/test_question.py scripts/test_paper.py scri
 # 只跑数据层校验用例（加分项）
 pytest scripts/test_db_assert.py -q
 
-# 只跑 M6 后台用户管理用例（10 条）
+# 只跑 M6 后台用户管理用例（15 条）
 pytest scripts/test_user_admin.py -q
+
+# 只跑 Selenium 端到端业务流程用例（2 条）
+pytest scripts/test_business_flow.py -q
 
 # 只跑缺陷复现 / 修复验证
 pytest -m defect -q
@@ -135,7 +140,7 @@ pytest scripts/test_fix_verification.py -q
 # 1. 切到修复模式（业务约束启用）
 python main.py --mode fixed
 
-# 2. 排除缺陷复现用例后执行，输出 109 passed, 0 failed
+# 2. 排除缺陷复现用例后执行，输出 111 passed, 0 failed
 pytest -q --ignore=scripts/test_defects.py
 
 # 3. 刷新 Allure 报告（0 失败口径）
@@ -149,6 +154,17 @@ allure generate report/allure-results -o report/allure-report --clean
 
 本项目已内置免安装方案：JDK 使用本机的 `D:/Idea/JDK`（IDEA 关联的那套），Allure CLI 放在 `tools/allure-2.34.1`，无需全局安装。
 
+**推荐（不依赖系统 Allure / JDK，自动打开浏览器）：**
+
+```bash
+python main.py --report            # 由 report/allure-results 生成静态报告到 report/allure-report
+python main.py --report-server     # 启动本地静态服务并打开 http://127.0.0.1:8766/index.html
+```
+
+> 端口可用 `EXAM_REPORT_PORT` 覆盖；`--all` 已包含生成报告。静态报告入口为 `report/allure-report/index.html`，**注意不要执行 `allure open report`**——`report/` 目录本身没有 `index.html`，会返回 404；应使用 `allure open report/allure-report`。
+
+使用已安装的 Allure CLI 时：
+
 ```bash
 # Git Bash：先把 JDK 与 Allure 加入 PATH（注意 Git Bash 用 /d/ 这种路径）
 export PATH="/d/Idea/JDK/bin:$PWD/tools/allure-2.34.1/bin:$PATH"
@@ -156,8 +172,9 @@ export PATH="/d/Idea/JDK/bin:$PWD/tools/allure-2.34.1/bin:$PATH"
 # 启动临时报告服务（浏览器自动打开）
 allure serve report/allure-results
 
-# 或生成静态站点到 report/allure-report/
+# 或生成静态站点并打开（路径必须是 report/allure-report，不是 report）
 allure generate report/allure-results -o report/allure-report --clean
+allure open report/allure-report
 ```
 
 PowerShell 中等价写法：
@@ -165,20 +182,19 @@ PowerShell 中等价写法：
 ```powershell
 $env:PATH = "D:\Idea\JDK\bin;$PWD\tools\allure-2.34.1\bin;$env:PATH"
 .\tools\allure-2.34.1\bin\allure.bat generate report\allure-results -o report\allure-report --clean
+.\tools\allure-2.34.1\bin\allure.bat open report\allure-report
 ```
 
 > 说明：IDEA 的 Project SDK 只服务于 IDE 内部编译；命令行 `allure` 依赖系统的 `java`，因此必须把 JDK 的 `bin` 加入 PATH。已将 JDK 路径写进 `tools/` 下的启动脚本，见 `tools/run_allure.sh`。
 
-生成的静态报告入口：`report/allure-report/index.html`（可直接双击打开）。
-
 ### 5. 预期结果
 
-- 全量：`112 collected → 109 passed, 3 failed`
+- 全量：`114 collected → 111 passed, 3 failed`
 - 3 failed 固定为 `test_bug_001/002/003`，即成功复现 3 个真实缺陷；`main.py --all` 返回 0
 - 其中数据驱动用例 49 条（题库 18 / 考试 16 / 成绩 15）全部通过
-- 新增 M6 后台用户管理 10 条（`scripts/test_user_admin.py`）全部通过
+- M6 后台用户管理 15 条（`scripts/test_user_admin.py`）与端到端业务流程 2 条（`scripts/test_business_flow.py`）全部通过
 - 修复验证 `test_fix_verification.py`：3 passed
-- 失败截图自动保存到 `screenshot/` 并嵌入 Allure 报告
+- 失败截图自动保存到 `screenshot/`，连同页面源码与最近 60 行运行日志嵌入 Allure 报告
 
 ---
 
@@ -232,8 +248,8 @@ exam_auto_test/
 ├── main.py               # ✨ 统一运行入口（--all/--clean/--test/--report/--mode）
 ├── pytest.ini
 ├── requirements.txt
-├── Jenkinsfile           # Jenkins 流水线
-├── .github/workflows/ci.yml  # GitHub Actions 备选 CI
+├── Jenkinsfile           # Jenkins 流水线（Poll SCM + Allure + emailext 邮件）
+├── .github/workflows/ci.yml  # Git 持续集成（GitHub Actions + SMTP 邮件通知）
 ├── 缺陷报告.md
 └── README.md
 ```
@@ -253,8 +269,8 @@ exam_auto_test/
 | 3 | utils：浏览器获取/关闭、读取 JSON、获取弹窗文本 | `utils/__init__.py` 中 `get_browser` / `close_browser` / `read_json` / `get_alert_text` |
 | 4 | PO 模式封装登录页、题库页、组卷页、答题页、成绩页、用户管理页 | `page/` 下 7 个页面对象 |
 | 5 | 数据驱动：登录 JSON 参数化；新增试题参数化 | `data/login_data.json`（4 条）、`data/question_data.json`（4 条），另有三模块 `data/cases/*.yaml` 共 49 条 |
-| 6 | logging 完整日志（info/error/debug）；Allure 标题/优先级/step | 统一 `check()` 记录断言失败，`ApiClient`/`DBUtil` 记录请求与 SQL，失败写 ERROR |
-| 7 | Git 管理；Jenkins 持续集成 + 构建后邮件发送 Allure | 已 `git init`；`Jenkinsfile` 配置 Allure 插件 + emailext |
+| 6 | logging 完整日志（info/error/debug）；`TimedRotatingFileHandler` 按天轮转保留 7 天；Allure 标题/优先级/step | 统一 `check()` 记录断言失败，`ApiClient`/`DBUtil` 记录请求与 SQL，失败写 ERROR |
+| 7 | Git 管理；Git 持续集成 + 构建后邮件发送 Allure | 已 `git init`；`.github/workflows/ci.yml` 与 `Jenkinsfile` 均配置测试执行、Allure 报告与邮件通知，详见第十六节 |
 
 ### 超额加分（90+ 核心）
 
@@ -338,7 +354,7 @@ DBUtil.execute_sql("DELETE FROM exam_record WHERE user_id=%s", (student_id,))
 
 ## 七、日志与报告产物
 
-- 运行日志：`log/automation.log`、`log/pytest.log`、`log/server_console.log`（INFO 记录关键动作，DEBUG 记录请求/SQL，ERROR 记录失败与断言异常）
+- 运行日志：`log/automation.log`、`log/pytest.log`、`log/server_console.log`（INFO 记录关键动作，DEBUG 记录请求/SQL，ERROR 记录失败与断言异常；`utils/utils.py` 使用 `TimedRotatingFileHandler` 按天轮转、保留最近 7 天）
 - 失败截图：`screenshot/FAIL_*.png`
 - Allure 原始结果：`report/allure-results/`
 - Allure 报告：`report/allure-report/`（执行 `allure generate` 后生成）
@@ -469,6 +485,7 @@ python main.py --clean         # 清理 report/allure-*、log/*.log、screenshot
 python main.py --server        # 前台启动靶场
 python main.py --test          # 执行全部 pytest 用例
 python main.py --report        # 生成 Allure 报告
+python main.py --report-server # 启动本地静态服务查看 Allure 报告（自动打开浏览器）
 
 # 运行时切换模式（无需重启服务）
 python main.py --mode defect   # 缺陷模式：3 个缺陷可复现（默认）
@@ -476,7 +493,7 @@ python main.py --mode fixed    # 修复模式：业务约束全部启用
 python main.py --all --mode fixed  # 切到修复模式后跑全流程
 ```
 
-退出码约定：`0` 成功/仅预期缺陷复现，`1` 存在非预期失败，`2` 服务或环境异常。`Jenkinsfile` 与 `.github/workflows/ci.yml` 均已改为调用 `python main.py --all`。
+退出码约定：`0` 成功/仅预期缺陷复现，`1` 存在非预期失败，`2` 服务或环境异常。`main.py` 的 `--all` 与 `--test` 会先调用 `start_mysql()` 与 `start_server()` 自动拉起依赖服务；`Jenkinsfile` 与 `.github/workflows/ci.yml` 均调用 `python main.py --all`。
 
 ---
 
@@ -544,8 +561,60 @@ python main.py --all --mode fixed  # 切到修复模式后跑全流程
 | 评分项 | 分值 | 对应产物 | 达标情况 |
 | --- | ---: | --- | --- |
 | 分析测试需求、编制测试计划 | 20 | `测试计划.md`（含 WBS 工作分解结构、测试范围、测试环境、进度里程碑、准入准出准则、风险对策） | 六模块范围明确、WBS 逐级分解、计划可执行 |
-| 设计测试用例 | 30 | `测试用例.md`、`base/base_page.py`、`utils/utils.py`、`utils/db_util.py`、`page/` 7 个 PO、`scripts/` 12 个测试脚本、`data/` JSON + YAML 数据驱动 | 工具类/基类/PO/Selenium/数据驱动齐备；112 条用例，六模块各 ≥15（15/23/15/18/18/15） |
-| 执行测试用例 | 40 | `main.py`、`pytest.ini`、`config.py` 分级日志、`report/allure-report/`（Environment/Categories/Trend/Behaviors）、`缺陷报告.md`、`Jenkinsfile`、`.github/workflows/ci.yml`、Git 仓库 | 112 条执行：109 passed + 3 个按设计复现的预期缺陷；Categories 显示「预期缺陷 3 / 非预期失败 0」；3 个缺陷完成发现→修复→回归闭环 |
+| 设计测试用例 | 30 | `测试用例.md`、`base/base_page.py`、`utils/utils.py`、`utils/db_util.py`、`page/` 7 个 PO、`scripts/` 13 个测试脚本、`data/` JSON + YAML 数据驱动 | 工具类/基类/PO/Selenium/数据驱动齐备；114 条用例，六模块各 ≥15（15/23/15/18/18/15），含 2 条 Selenium 端到端业务流程 |
+| 执行测试用例 | 40 | `main.py`、`pytest.ini`、`config.py` 分级日志、`report/allure-report/`（Environment/Categories/Trend/Behaviors）、`缺陷报告.md`、`Jenkinsfile`、`.github/workflows/ci.yml`、Git 仓库 | 114 条执行：111 passed + 3 个按设计复现的预期缺陷；失败自动附加截图/源码/日志片段；Categories 显示「预期缺陷 3 / 非预期失败 0」；3 个缺陷完成发现→修复→回归闭环；Git push/定时触发 CI 并通过 SMTP 邮件发送结果摘要与缺陷报告 |
 | 编写测试报告 | 10 | `测试报告.md`、`缺陷报告.md`、`report/allure-report/index.html` | 结果统计、缺陷分析、质量结论与改进建议完整 |
 
 **实训硬性要求核对**：至少覆盖三大模块且每模块 ≥15 条（本项目覆盖 6 个模块，均 ≥15）✅；构建工具类 ✅；构建基类 ✅；PO 模式封装页面对象 ✅；数据驱动技术 ✅；日志配置 ✅；Allure 生成测试报告 ✅；Git + Jenkins / GitHub Actions 持续集成 ✅。
+
+---
+
+## 十六、Git 持续集成与邮件通知配置
+
+### 16.1 将项目推送到远程仓库（Git 触发 CI）
+
+```bash
+git status
+git add .
+git commit -m "feat: 自动化测试框架 + Git 持续集成与邮件通知"
+git branch -M main
+git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+推送后 `.github/workflows/ci.yml` 自动触发，覆盖四种触发方式：
+
+| 触发方式 | 说明 |
+| --- | --- |
+| `push` | 推送到 `main` / `master` 分支时自动构建 |
+| `pull_request` | 提交 PR 时自动回归 |
+| `schedule` | 每天 1–17 点每隔 3 小时定时构建（cron `0 1-17/3 * * *`，UTC） |
+| `workflow_dispatch` | 在 GitHub Actions 页面手动点击 Run workflow |
+
+### 16.2 邮箱发送配置（GitHub Secrets）
+
+在仓库 **Settings → Secrets and variables → Actions → New repository secret** 中添加：
+
+| Secret 名称 | 示例值 | 说明 |
+| --- | --- | --- |
+| `MAIL_SERVER` | `smtp.qq.com` | SMTP 服务器；163 邮箱为 `smtp.163.com` |
+| `MAIL_PORT` | `465` | SSL 端口，常用 465（或 587） |
+| `MAIL_USERNAME` | `yourname@qq.com` | 发件邮箱账号（同时作为是否发送邮件的开关） |
+| `MAIL_PASSWORD` | `xxxxxxxxxxxxxxxx` | 邮箱**授权码**，不是登录密码 |
+| `MAIL_TO` | `teacher@school.edu` | 收件人，多个用英文逗号分隔 |
+| `MAIL_FROM` | `yourname@qq.com` | 邮件显示发件人 |
+
+> 未配置 `MAIL_USERNAME` 时，第 11 步“邮件发送测试结果”自动跳过，其余构建与报告步骤不受影响；账号和授权码只存在 GitHub Secrets 中，不写入代码。
+
+CI 流程：`checkout → Python/依赖 → MySQL 8 服务与建表 → Chrome/Driver → 启动 FastAPI → python main.py --all → 统计 JUnit XML → Allure 报告 → 归档证据 → SMTP 邮件`。
+
+邮件内容包含：仓库/分支/构建号、构建状态、用例统计（总数/通过/失败/跳过/预期缺陷/非预期失败）、本次 CI 运行链接、Allure 报告查看方式，并附 `report/pytest-results.xml` 与 `缺陷报告.md`；3 个 BUG 用例按设计失败视为预期复现，非预期失败为 0 时构建成功。
+
+### 16.3 Jenkins 邮件配置（另一条 CI 路径）
+
+1. 在 **Manage Jenkins → System → Extended E-mail Notification** 配置 SMTP 服务器、端口、发件账号与授权码（推荐使用 Credentials 管理密码）。
+2. 安装 `Allure Jenkins Plugin` 与 `Email Extension Plugin`，JDK 名称按环境设置为 `JDK17`。
+3. 新建 Pipeline 任务，Pipeline script from SCM 指向本仓库的 `Jenkinsfile`；触发方式选择 Poll SCM（`H 1-17/3 * * *`）。
+4. 构建参数 `MAIL_TO` 可填写收件邮箱，构建结束后自动发送含 Allure 报告链接与用例统计的 HTML 邮件。
+
+> 两条 CI 路径统一执行 `python main.py --all`，共用同一套 JUnit XML 白名单（仅 BUG-001/002/003 允许失败），确保本地、GitHub Actions 与 Jenkins 的判定口径一致。
