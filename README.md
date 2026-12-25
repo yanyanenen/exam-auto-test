@@ -618,3 +618,14 @@ CI 流程：`checkout → Python/依赖 → MySQL 8 服务与建表 → Chrome/D
 4. 构建参数 `MAIL_TO` 可填写收件邮箱，构建结束后自动发送含 Allure 报告链接与用例统计的 HTML 邮件。
 
 > 两条 CI 路径统一执行 `python main.py --all`，共用同一套 JUnit XML 白名单（仅 BUG-001/002/003 允许失败），确保本地、GitHub Actions 与 Jenkins 的判定口径一致。
+
+### 16.4 本地 CI 一键验证
+
+无需 GitHub/Jenkins 即可按同一口径验证完整构建流程：
+
+```bash
+python ci_local.py            # 自动拉起 MySQL 与靶场 → 执行测试 → 统计 JUnit → 生成 Allure 与构建摘要/邮件内容
+python ci_local.py --summary  # 仅基于现有 JUnit XML 重新生成摘要与邮件内容
+```
+
+产物：`report/ci_summary.txt`（构建摘要）、`report/ci_email.html`（邮件正文）、`report/allure-report/`（Allure 报告）。设置 `MAIL_*` 环境变量后会自动 SMTP 发送邮件，未配置时跳过发送；退出码 0 表示仅预期缺陷失败、构建成功。
