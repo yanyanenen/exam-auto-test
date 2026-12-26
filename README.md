@@ -575,9 +575,9 @@ python main.py --all --mode fixed  # 切到修复模式后跑全流程
 git status
 git add .
 git commit -m "feat: 自动化测试框架 + Git 持续集成与邮件通知"
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-git push -u origin main
+git branch -M master
+git remote add origin https://github.com/yanyanenen/exam-auto-test.git
+git push -u origin master
 ```
 
 推送后 `.github/workflows/ci.yml` 自动触发，覆盖四种触发方式：
@@ -604,8 +604,27 @@ git push -u origin main
 
 > 未配置 `MAIL_USERNAME` 时，第 11 步“邮件发送测试结果”自动跳过，其余构建与报告步骤不受影响；账号和授权码只存在 GitHub Secrets 中，不写入代码。
 
-CI 流程：`checkout → Python/依赖 → MySQL 8 服务与建表 → Chrome/Driver → 启动 FastAPI → python main.py --all → 统计 JUnit XML → Allure 报告 → 归档证据 → SMTP 邮件`。
+CI 流程：`checkout → Python/依赖 → 安装中文字体 → setup-chrome@v2（同步安装 Chrome 与 ChromeDriver）→ 启动 FastAPI（init_db 自动建库建表）→ python main.py --all → 统计 JUnit XML → 安装 JDK + Allure CLI 生成报告 → 归档证据 → SMTP 邮件`。
 
 邮件内容包含：仓库/分支/构建号、构建状态、用例统计（总数/通过/失败/跳过/预期缺陷/非预期失败）、本次 CI 运行链接、Allure 报告查看方式，并附 `report/pytest-results.xml` 与 `缺陷报告.md`；3 个 BUG 用例按设计失败视为预期复现，非预期失败为 0 时构建成功。
 
-**说明**：`origin` 当前指向 GitHub 仓库 `https://github.com/yanyanen/exam-auto-test.git`，推送后由 `.github/workflows/ci.yml` 自动执行云端构建；推送命令为 `git push -u origin master`。
+> CI 环境变量：`EXAM_MYSQL_HOST/PORT/USER/PWD/DB`、`EXAM_BASE_URL`、`EXAM_HEADLESS=true`、`EXAM_EXPLICIT_WAIT=25`、`EXAM_TEST_MODE=1`、`EXAM_CHROME_BIN`、`EXAM_CHROMEDRIVER`。构建与运行环境差异的排查记录见 `测试报告.md` 第八节。
+
+**说明**：`origin` 当前指向 GitHub 仓库 `https://github.com/yanyanenen/exam-auto-test.git`，推送后由 `.github/workflows/ci.yml` 自动执行云端构建；推送命令为 `git push -u origin master`。
+
+---
+
+## 十七、答辩高频问题速查
+
+| 关注点 | 回答要点与证据位置 |
+| --- | --- |
+| 工具类与基类职责（Q11） | `base/base_page.py` 负责页面元素定位、输入、点击、等待与失败日志；`utils/utils.py` 提供浏览器、HTTP、日志、断言 `check()`、JSON/YAML 读取；`utils/db_util.py` 负责数据库校验；`utils/wait_utils.py` 负责显式等待。新增一个页面只需新增 `page/` 下 1 个 PO + 对应测试脚本，工具类零改动；后续可按单一职责进一步拆分为 `logger.py` / `driver.py` / `api_client.py` / `assert_helper.py` / `data_reader.py` |
+| 定位策略与不用绝对 XPath（Q13） | 优先 `data-testid`（稳定、与文案/样式解耦），其次 `id` / `name` / 语义化 `css`，最后相对 `xpath`；绝对 XPath 强依赖 DOM 层级，前端一改即失效。定位失败时 `find_element` 记录超时定位符，失败钩子额外附上截图、页面源码与最近 60 行日志（Q20） |
+| 去掉断言还会过吗（Q15） | 不会：`check()` 失败即 `raise AssertionError`，用例判定完全依赖断言；关键路径采用 UI + 接口 + 数据库三重断言，不是只看页面提示 |
+| 工具方法契约（Q16） | `check(condition, msg)` 无返回值、失败抛 `AssertionError`；`wait_until(predicate, description, timeout)` 返回首个非 None 结果、超时抛 `TimeoutError`；`ApiClient.request()` 返回响应 JSON 字典并记录 HTTP 状态；`DBUtil.query_one()` 返回字典或 None，异常写入 ERROR 日志 |
+| 等价类/边界值与异常场景（Q5/Q6/Q7/Q8） | 用户名 4–20 位、密码 6 位以上、手机号 11 位、试卷时长与总分取值范围均在 `data/cases/*.yaml` 中按有效/无效等价类与边界值组织；异常场景另覆盖特殊字符 `'"><script>`、超长题干、空白输入、重复提交、越权访问与停用账号，详见 `测试用例.md` |
+| 验证码处理（Q18） | 靶场测试环境通过 `/api/test/defect_mode` 与 `EXAM_TEST_MODE` 提供可测试性开关，关闭验证码/固定万能码；生产环境若启用验证码，应通过测试环境开关或打码接口解决，不应在自动化脚本中硬编码绕过 |
+| 用例顺序与幂等（Q19） | 每例 `setup/teardown` 调用 `/api/test/reset` + `DBUtil` 清理，session 级 driver 每次重新登录；可用 `pytest-randomly` / `pytest-repeat` 验证原顺序、随机顺序与重复执行结果一致，详见 `测试计划.md` §4.1 |
+| 持续集成与红灯处理（Q22/Q23） | GitHub Actions 四种触发方式、11 个步骤与 Secrets 配置见第十六节；遇到“本地过、CI 挂”按 `环境 → 数据 → 脚本 → 产品` 归因，完整案例与修复过程见 `测试报告.md` 第八节 |
+| 能力边界与投入产出（Q26/Q29/Q30） | 性能、兼容性（仅 Chrome）、安全渗透、移动端、并发均未覆盖并附后续计划，见 `测试计划.md` §2.2；适合自动化与适合手工的分工见 `测试计划.md` §4.2 |
+| 缺陷定级与质量结论（Q25/Q27/Q28） | 按“影响面 × 严重度”定级，BUG-003 因破坏考试公平性定级 Blocker；通过率 ≠ 没问题，须结合缺陷发现率与未覆盖范围评价；失败归因四步法见 `测试计划.md` §7 与 `测试报告.md` 第八节 |
