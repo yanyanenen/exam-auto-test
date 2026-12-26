@@ -1,7 +1,7 @@
 """登录页 Page Object。"""
 import allure
 from base import BasePage
-from utils import wait_until
+from utils import log, wait_until
 import config
 
 
@@ -43,5 +43,16 @@ class LoginPage(BasePage):
             text = self.driver.find_element(*self.testid("login-msg")).text.strip()
             return text or None
 
-        wait_until(ready, "登录结果", timeout=timeout or self.timeout)
+        try:
+            wait_until(ready, "登录结果", timeout=timeout or self.timeout)
+        except TimeoutError:
+            state = self.driver.execute_script(
+                "return {url: location.href, ready: document.readyState, "
+                "flag: window.__exam_page_ready, hasApi: typeof window.api, "
+                "user: document.getElementById('username')?.value, "
+                "pwd: document.getElementById('password')?.value, "
+                "msg: document.getElementById('msg')?.textContent}"
+            )
+            log.error("登录结果超时，页面状态: %s", state)
+            raise
         return self
