@@ -138,7 +138,10 @@ class BasePage:
     def open(self, url):
         # 先清除旧页标记，确保 driver.get 提前返回时不会误判为已就绪
         try:
-            self.driver.execute_script("window.__exam_page_ready = false;")
+            self.driver.execute_script(
+                "window.__exam_page_ready = false; "
+                "try { sessionStorage.removeItem('exam_events'); } catch (e) {}"
+            )
         except Exception:  # noqa: BLE001 - 首次打开 about:blank 时允许失败
             pass
         self.driver.get(url)

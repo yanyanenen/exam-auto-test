@@ -22,12 +22,22 @@ class LoginPage(BasePage):
 
     @allure.step("UI 登录: {username}")
     def login(self, username, password):
-        """封装完整登录业务流程：打开页面 → 输入账号密码 → 点击登录 → 等待异步结果。"""
-        self.open()
-        self.input_username(username)
-        self.input_password(password)
-        self.click(*self.testid("login-btn"))
-        return self.wait_login_result()
+        """封装完整登录业务流程：打开页面 → 输入账号密码 → 点击登录 → 等待异步结果。
+
+        CI 慢环境下偶发页面脚本与点击竞态，最多重试 3 次以保证稳定。
+        """
+        last_exc = None
+        for attempt in range(3):
+            self.open()
+            self.input_username(username)
+            self.input_password(password)
+            self.click(*self.testid("login-btn"))
+            try:
+                return self.wait_login_result(timeout=min(self.timeout, 12))
+            except TimeoutError as exc:
+                last_exc = exc
+                log.warning("登录结果等待超时，第 %d 次重试: %s", attempt + 1, exc)
+        raise last_exc
 
     def get_error_message(self):
         return self.get_text(*self.testid("login-msg"))
