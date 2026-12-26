@@ -145,6 +145,7 @@ def get_browser(headless: bool = None) -> webdriver.Chrome:
     options.add_argument(f"--window-size={config.WINDOW_WIDTH},{config.WINDOW_HEIGHT}")
     options.add_experimental_option("excludeSwitches", ["enable-automation"])
     options.add_experimental_option("useAutomationExtension", False)
+    options.set_capability("goog:loggingPrefs", {"browser": "ALL"})
 
     configured_path = Path(config.CHROMEDRIVER_PATH) if config.CHROMEDRIVER_PATH else None
     driver_path = configured_path if configured_path and configured_path.exists() else _cached_chromedriver()

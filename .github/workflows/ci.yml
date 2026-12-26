@@ -144,6 +144,7 @@ jobs:
           path: |
             screenshot/*.png
             log/*.log
+            server.log
             report/pytest-results.xml
             ci_summary.txt
             ci_unexpected.txt

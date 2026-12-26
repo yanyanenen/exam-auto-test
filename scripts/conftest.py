@@ -159,6 +159,13 @@ def pytest_runtest_makereport(item, call):
                 allure.attach("\n".join(tail), name="失败时运行日志（最近60行）",
                               attachment_type=allure.attachment_type.TEXT)
             log.error("用例失败已截图: %s", path)
+            try:
+                browser_logs = browser.get_log("browser")
+                if browser_logs:
+                    log.error("浏览器控制台日志: %s", "\n".join(
+                        str(x) for x in browser_logs[-20:]))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("读取浏览器控制台日志失败: %s", exc)
         except Exception as exc:  # noqa: BLE001
             log.error("失败截图异常: %s", exc)
 
