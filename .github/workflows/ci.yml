@@ -56,45 +56,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: 4. 初始化数据库表
-        run: |
-          pip install pymysql
-          python - <<'PY'
-          import pymysql
-          c = pymysql.connect(host='127.0.0.1', port=3306, user='root',
-                              password='123456', database='exam_db', charset='utf8mb4')
-          cur = c.cursor()
-          ddl = [
-            """CREATE TABLE IF NOT EXISTS user(
-                 id INT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(50) UNIQUE,
-                 password VARCHAR(100), role VARCHAR(20), name VARCHAR(50),
-                 phone VARCHAR(20), enabled TINYINT DEFAULT 1)""",
-            """CREATE TABLE IF NOT EXISTS question(
-                 id INT PRIMARY KEY AUTO_INCREMENT, question_type VARCHAR(20),
-                 title VARCHAR(500), options JSON, answer JSON,
-                 analysis VARCHAR(200), difficulty VARCHAR(20))""",
-            """CREATE TABLE IF NOT EXISTS exam_paper(
-                 id INT PRIMARY KEY AUTO_INCREMENT, paper_name VARCHAR(50),
-                 exam_duration INT, total_score INT, start_time DATETIME,
-                 end_time DATETIME, status TINYINT DEFAULT 0)""",
-            """CREATE TABLE IF NOT EXISTS paper_question_rel(
-                 paper_id INT, question_id INT, score INT,
-                 PRIMARY KEY(paper_id, question_id))""",
-            """CREATE TABLE IF NOT EXISTS exam_record(
-                 id INT PRIMARY KEY AUTO_INCREMENT, user_id INT, paper_id INT,
-                 score INT, submit_time DATETIME, expire_time DATETIME, answers JSON)""",
-          ]
-          for sql in ddl:
-              cur.execute(sql)
-          c.commit(); c.close()
-          print('数据库表初始化完成')
-          PY
+      - name: 4. 安装中文字体
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
 
       - name: 5. 安装 Chrome + ChromeDriver
-        uses: browser-actions/setup-chrome@v1
+        uses: browser-actions/setup-chrome@v2
         id: setup-chrome
-      - name: 5b. 写入 chromedriver 路径到环境变量
-        run: echo "EXAM_CHROMEDRIVER=${{ steps.setup-chrome.outputs.chromedriver-path }}" >> $GITHUB_ENV
+        with:
+          install-chromedriver: true
+      - name: 5b. 写入浏览器与驱动路径到环境变量
+        run: |
+          echo "EXAM_CHROME_BIN=${{ steps.setup-chrome.outputs.chrome-path }}" >> $GITHUB_ENV
+          echo "EXAM_CHROMEDRIVER=${{ steps.setup-chrome.outputs.chromedriver-path }}" >> $GITHUB_ENV
 
       - name: 6. 启动 FastAPI 靶场
         run: |
