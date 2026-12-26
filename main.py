@@ -182,17 +182,11 @@ def run_tests():
 
 
 def keep_history():
-    """把上一轮报告的 history 存入独立备份，再拷回新一轮结果目录，供 Trend 趋势图使用。
-    备份目录 report/allure-history 不受 clean_artifacts 清理，保证多轮累积。"""
+    """把持久备份的 history 拷回新一轮结果目录，供 Trend 趋势图使用。
+    备份目录 report/allure-history 不受 clean_artifacts 清理；报告生成后由
+    save_history_backup() 统一持久化，避免此处重复备份。"""
     backup = ROOT / "report" / "allure-history"
-    report_history = ROOT / "report" / "allure-report" / "history"
     dst = ROOT / "report" / "allure-results" / "history"
-    # 先保存本轮报告里 Allure 生成的历史（含本轮结果）
-    if report_history.exists():
-        if backup.exists():
-            shutil.rmtree(backup)
-        shutil.copytree(report_history, backup)
-    # 再把备份拷回结果目录，供本轮 generate 读取
     if backup.exists():
         if dst.exists():
             shutil.rmtree(dst)

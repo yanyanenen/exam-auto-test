@@ -30,7 +30,7 @@ class PaperPage(BasePage):
         return self
 
     def get_message(self):
-        return self.wait_text(*self.testid("page-msg"))
+        return self.wait_page_message()
 
     def get_paper_id_by_name(self, name):
         wait_until(lambda: name in self.driver.page_source or None, f"试卷 {name} 出现")

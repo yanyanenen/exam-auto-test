@@ -23,7 +23,7 @@ os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 
 import config
-from utils import log, get_browser, close_browser, ApiClient
+from utils import log, get_browser, close_browser, ApiClient, wait_until
 import main as runner
 
 
@@ -39,9 +39,17 @@ def navigate(drv, url, title, locator=None):
     """在同一浏览器窗口内跳转页面，等待关键元素后出现再停留。"""
     drv.get(url)
     if locator:
-        from utils import wait_until
         wait_until(lambda: drv.find_elements(*locator) or None, f"等待 {title} 加载")
     stay(drv, title)
+
+
+def ui_login(drv, role):
+    """在演示窗口内完成一次登录，复用同一套定位与等待逻辑。"""
+    account = config.ACCOUNTS[role]
+    drv.find_element("id", "username").send_keys(account["username"])
+    drv.find_element("id", "password").send_keys(account["password"])
+    drv.find_element("css selector", '[data-testid="login-btn"]').click()
+    wait_until(lambda: "home.html" in drv.current_url or None, f"等待 {role} 登录跳转")
 
 
 def ensure_server():
@@ -64,11 +72,7 @@ def run_demo(keep_open=False):
         # 1) 登录页：教师登录
         navigate(drv, config.BASE_URL + "/index.html", "① 登录页面",
                  ("css selector", '[data-testid="login-btn"]'))
-        drv.find_element("id", "username").send_keys(config.ACCOUNTS["teacher"]["username"])
-        drv.find_element("id", "password").send_keys(config.ACCOUNTS["teacher"]["password"])
-        drv.find_element("css selector", '[data-testid="login-btn"]').click()
-        from utils import wait_until
-        wait_until(lambda: "home.html" in drv.current_url or None, "等待登录跳转首页")
+        ui_login(drv, "teacher")
         stay(drv, "② 登录成功，进入首页")
 
         # 2) 题库试题管理
@@ -86,10 +90,7 @@ def run_demo(keep_open=False):
         wait_until(lambda: "index.html" in drv.current_url or None, "等待退出登录")
         stay(drv, "⑤ 退出登录，返回登录页")
 
-        drv.find_element("id", "username").send_keys(config.ACCOUNTS["student"]["username"])
-        drv.find_element("id", "password").send_keys(config.ACCOUNTS["student"]["password"])
-        drv.find_element("css selector", '[data-testid="login-btn"]').click()
-        wait_until(lambda: "home.html" in drv.current_url or None, "等待学生登录跳转")
+        ui_login(drv, "student")
         stay(drv, "⑥ 学生登录成功")
 
         # 5) 在线考试作答

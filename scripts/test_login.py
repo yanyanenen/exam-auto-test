@@ -2,7 +2,6 @@
 import allure
 import pytest
 
-import config
 from page import LoginPage, HomePage
 from utils import ApiClient, read_json, log
 

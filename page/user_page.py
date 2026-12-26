@@ -19,10 +19,10 @@ class UserPage(BasePage):
         self.click(*self.testid("add-user-btn"))
 
     def wait_message(self, contains=None):
-        return self.wait_text(*self.testid("page-msg"), contains=contains)
+        return self.wait_page_message(contains=contains)
 
     def get_message(self):
-        return self.get_text(*self.testid("page-msg"))
+        return self.get_page_message()
 
     def get_rows(self, min_rows=1):
         self.open()

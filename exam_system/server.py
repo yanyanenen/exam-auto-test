@@ -18,7 +18,6 @@ Swagger 文档: /docs
   设置 EXAM_TEST_MODE=0 即可使全部测试接口返回 404。
 """
 import base64
-import copy
 import hashlib
 import hmac
 import json
@@ -94,10 +93,6 @@ def row(sql, params=None):
 
 def exec_sql(sql, params=None):
     return q(sql, params, "none")
-
-
-def jdump(value):
-    return json.dumps(value, ensure_ascii=False)
 
 
 def jload(value, default=None):
@@ -292,7 +287,7 @@ def question_add(request: Request, body: dict):
     qid = exec_sql(
         "INSERT INTO question(question_type,title,options,answer,analysis,difficulty) "
         "VALUES(%s,%s,%s,%s,%s,%s)",
-        (qtype, title, jdump(options), jdump(answer), analysis, body.get("difficulty", "medium")))
+        (qtype, title, db_config.jdump(options), db_config.jdump(answer), analysis, body.get("difficulty", "medium")))
     return ok({"question_id": qid})
 
 
@@ -307,7 +302,7 @@ def question_update(request: Request, body: dict):
         "title", "options", "answer", "analysis", "difficulty", "question_type")
     for key in allowed:
         if key in body:
-            value = jdump(body[key]) if key in ("options", "answer") else body[key]
+            value = db_config.jdump(body[key]) if key in ("options", "answer") else body[key]
             exec_sql(f"UPDATE question SET {key}=%s WHERE id=%s", (value, q["id"]))
     return ok({"question_id": q["id"]})
 
@@ -527,7 +522,7 @@ def exam_submit(request: Request, body: dict):
             score += q["score"]
     exec_sql(
         "UPDATE exam_record SET score=%s,submit_time=NOW(),answers=%s WHERE id=%s",
-        (score, jdump(answers), rid))
+        (score, db_config.jdump(answers), rid))
     return ok({"score": score, "exam_record_id": rid})
 
 

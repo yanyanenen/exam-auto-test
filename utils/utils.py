@@ -257,6 +257,17 @@ def request_raw(method, endpoint, token=None, body=None, params=None, timeout=15
     return resp.status_code, payload
 
 
+def login_token(role):
+    """按配置账号登录获取 token；role 为 none 或不存在时返回 None。"""
+    account = config.ACCOUNTS.get(role)
+    if not account:
+        return None
+    _, payload = request_raw("POST", "/user/login", body={
+        "username": account["username"], "password": account["password"],
+    })
+    return payload.get("data", {}).get("token")
+
+
 class ApiClient:
     """轻量 HTTP 客户端：自动携带 token，统一解析 {code,message,data}。"""
 

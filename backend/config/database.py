@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 import config
 
 # ---------------------------------------------------------------------------
-# 数据库连接参数（与 Trae 模板的 SQLALCHEMY_DATABASE_URL 等价）
+# 数据库连接参数
 # MySQL:  mysql+pymysql://root@127.0.0.1:3307/exam_db
 # ---------------------------------------------------------------------------
 MYSQL = dict(

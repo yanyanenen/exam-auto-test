@@ -68,7 +68,7 @@
             <input id="analysis" data-testid="qanalysis" placeholder="请输入解析">
           </div>
         </div>
-        <button type="submit" data-testid="add-question-btn">新增试题</button>
+        <button type="button" data-testid="add-question-btn">新增试题</button>
         <button type="button" id="resetBtn" data-testid="reset-form-btn" style="background:#95a5a6">重置</button>
       </form>
     </div>
@@ -125,7 +125,7 @@
       document.getElementById('empty').style.display = list.length ? 'none' : 'block';
     }
 
-    document.getElementById('addForm').addEventListener('submit', async e => {
+    const doAddQuestion = async e => {
       e.preventDefault();
       const qtype = document.getElementById('qtype').value;
       const options = document.getElementById('options').value.split('\n').map(s => s.trim()).filter(s => s);
@@ -139,8 +139,10 @@
       };
       const res = await api('/question/add', 'POST', body);
       showMsg('msg', res.code === 0 ? `新增成功，试题ID=${res.data.question_id}` : res.message, res.code !== 0);
-      if (res.code === 0) { e.target.reset(); loadList(); }
-    });
+      if (res.code === 0) { document.getElementById('addForm').reset(); loadList(); }
+    };
+    document.getElementById('addForm').addEventListener('submit', doAddQuestion);
+    document.querySelector('[data-testid="add-question-btn"]').addEventListener('click', doAddQuestion);
 
     document.getElementById('resetBtn').onclick = () => document.getElementById('addForm').reset();
 

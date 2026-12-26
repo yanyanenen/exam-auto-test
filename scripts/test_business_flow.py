@@ -8,7 +8,6 @@
 跨角色切换均通过 LoginPage.login() 完成，体现真实用户操作流程。
 """
 import allure
-import pytest
 
 import config
 from page import (

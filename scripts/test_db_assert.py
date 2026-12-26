@@ -5,7 +5,6 @@
 - 测试后：DBUtil 清理脏数据，保证用例隔离
 """
 import allure
-import pytest
 
 from page import ExamPage, QuestionPage
 from utils import ApiClient, DBUtil, check

@@ -46,7 +46,7 @@
           <div class="field"><label>开始时间</label><input id="startTime" type="datetime-local" data-testid="paper-start"></div>
           <div class="field"><label>结束时间</label><input id="endTime" type="datetime-local" data-testid="paper-end"></div>
         </div>
-        <button type="submit" data-testid="create-paper-btn">创建试卷</button>
+        <button type="button" data-testid="create-paper-btn">创建试卷</button>
       </form>
     </div>
 
@@ -120,7 +120,7 @@
       area.innerHTML = `<b data-testid="detail-name">${esc(d.paper.paper_name)}</b>　状态:${statusName[d.paper.status]}　题目总分:<b data-testid="detail-score-sum">${d.score_sum}</b>/${d.paper.total_score}<br>${qs}`;
     }
 
-    document.getElementById('createForm').addEventListener('submit', async e => {
+    const doCreatePaper = async e => {
       e.preventDefault();
       const body = {
         paper_name: document.getElementById('paperName').value.trim(),
@@ -131,8 +131,10 @@
       };
       const res = await api('/exam_paper/create', 'POST', body);
       showMsg('msg', res.code===0 ? `创建成功，试卷ID=${res.data.paper_id}` : res.message, res.code!==0);
-      if (res.code===0) { e.target.reset(); loadList(); }
-    });
+      if (res.code===0) { document.getElementById('createForm').reset(); loadList(); }
+    };
+    document.getElementById('createForm').addEventListener('submit', doCreatePaper);
+    document.querySelector('[data-testid="create-paper-btn"]').addEventListener('click', doCreatePaper);
 
     async function addQuestion() {
       const body = {

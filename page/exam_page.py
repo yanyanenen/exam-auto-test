@@ -42,7 +42,7 @@ class ExamPage(BasePage):
         return int(self.get_text(*self.testid("final-score")))
 
     def get_message(self):
-        return self.get_text(*self.testid("page-msg"))
+        return self.get_page_message()
 
     def is_result_visible(self):
         return self.is_exists(*self.testid("result-panel"))

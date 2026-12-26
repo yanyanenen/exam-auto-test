@@ -135,8 +135,8 @@ def pytest_runtest_makereport(item, call):
     setattr(item, "rep_" + report.when, report)
 
     if report.when == "call" and report.failed:
-        # session 级浏览器：从共享引用取；兼容旧的每用例 _exam_driver 属性
-        browser = _SHARED_DRIVER or getattr(item, "_exam_driver", None)
+        # session 级浏览器：从共享引用取
+        browser = _SHARED_DRIVER
         if browser is None:
             return
         try:

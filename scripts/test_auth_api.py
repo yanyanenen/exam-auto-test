@@ -5,17 +5,7 @@ M1 用户与权限 - 接口层用例（11 条）：登录边界、token 校验�
 import allure
 import pytest
 
-import config
-from utils import ApiClient, DBUtil, check, log, request_raw
-
-
-def login_token(role):
-    account = config.ACCOUNTS.get(role)
-    if not account:
-        return None
-    _, payload = request_raw("POST", "/user/login", body={
-        "username": account["username"], "password": account["password"]})
-    return payload.get("data", {}).get("token")
+from utils import ApiClient, DBUtil, check, log, login_token, request_raw
 
 
 @allure.feature("M1 用户与权限管理")

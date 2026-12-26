@@ -6,7 +6,6 @@
 每个用例执行完自动切回缺陷模式，不影响原有缺陷报告。
 """
 import allure
-import pytest
 
 from utils import ApiClient
 from utils.db_util import DBUtil

@@ -24,7 +24,7 @@ class QuestionPage(BasePage):
 
     def get_message(self):
         # 等待异步请求完成后提示文本被填充
-        return self.wait_text(*self.testid("page-msg"))
+        return self.wait_page_message()
 
     def search(self, qtype="", keyword=""):
         self.open()

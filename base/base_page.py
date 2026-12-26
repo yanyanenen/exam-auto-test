@@ -131,6 +131,14 @@ class BasePage:
         Select(el).select_by_value(str(option))
         log.info("下拉选择: %s=%s -> %s", by, value, option)
 
+    def wait_page_message(self, contains=None):
+        """等待页面统一提示区 [data-testid="page-msg"] 出现文本。"""
+        return self.wait_text(*self.testid("page-msg"), contains=contains)
+
+    def get_page_message(self):
+        """直接读取页面统一提示区文本。"""
+        return self.get_text(*self.testid("page-msg"))
+
     def get_alert(self, accept=True):
         return get_alert_text(self.driver, accept=accept)
 

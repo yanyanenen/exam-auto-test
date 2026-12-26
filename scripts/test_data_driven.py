@@ -10,8 +10,7 @@ import copy
 import allure
 import pytest
 
-import config
-from utils import ApiClient, DBUtil, check, read_yaml, request_raw, log
+from utils import ApiClient, DBUtil, check, login_token, read_yaml, request_raw, log
 
 
 def load_cases(filename):
@@ -38,15 +37,11 @@ MODULE_FEATURE = {
 }
 
 
-def login_token(role):
-    """按角色登录拿 token；none 返回空。"""
-    if role == "none":
-        return None
-    account = config.ACCOUNTS[role]
-    _, payload = request_raw("POST", "/user/login", body={
-        "username": account["username"], "password": account["password"],
-    })
-    return payload.get("data", {}).get("token")
+def _token(ctx, role):
+    """取缓存 token，没有则登录并缓存，避免前置条件重复登录。"""
+    token = ctx["tokens"].get(role) or login_token(role)
+    ctx["tokens"][role] = token
+    return token
 
 
 def apply_precondition(pre, ctx):
@@ -54,13 +49,11 @@ def apply_precondition(pre, ctx):
     if not pre:
         return
     if pre == "start_exam_once":
-        token = ctx["tokens"].get("student") or login_token("student")
-        ctx["tokens"]["student"] = token
+        token = _token(ctx, "student")
         _, payload = request_raw("GET", "/exam/start?paper_id=1", token=token)
         ctx["last_record_id"] = payload.get("data", {}).get("exam_record_id")
     elif pre == "submit_exam_once":
-        token = ctx["tokens"].get("student") or login_token("student")
-        ctx["tokens"]["student"] = token
+        token = _token(ctx, "student")
         _, started = request_raw("GET", "/exam/start?paper_id=1", token=token)
         rid = started.get("data", {}).get("exam_record_id")
         request_raw("POST", "/exam/submit", token=token, body={
@@ -69,15 +62,13 @@ def apply_precondition(pre, ctx):
         })
         ctx["last_record_id"] = rid
     elif pre == "start_and_force_expire":
-        token = ctx["tokens"].get("student") or login_token("student")
-        ctx["tokens"]["student"] = token
+        token = _token(ctx, "student")
         _, started = request_raw("GET", "/exam/start?paper_id=1", token=token)
         ctx["last_record_id"] = started.get("data", {}).get("exam_record_id")
         request_raw("POST", "/test/force_expire", token=token)
     elif pre == "other_student_start":
         # 用管理员创建一个辅助学生，进入考试产生"他人记录"
-        admin_token = ctx["tokens"].get("admin") or login_token("admin")
-        ctx["tokens"]["admin"] = admin_token
+        admin_token = _token(ctx, "admin")
         request_raw("POST", "/admin/user/add", token=admin_token, body={
             "username": "student02", "password": "123456", "role": "student",
         })
@@ -145,7 +136,7 @@ class TestDataDriven:
                 expect_code = 0 if current_defect_mode() else 1
 
         role = case["role"]
-        token = ctx["tokens"].get(role) or login_token(role)
+        token = _token(ctx, role)
         body = resolve_body(case["body"], ctx)
 
         with allure.step(f"调用接口 {case['method']} {case['endpoint']}（角色={role}）"):

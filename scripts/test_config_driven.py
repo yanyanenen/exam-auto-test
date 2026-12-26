@@ -3,7 +3,6 @@
 说明：config.py 已统一加载 yaml，环境变量可覆盖，本用例验证"改 yaml 即改测试行为"。
 """
 import allure
-import pytest
 
 import config
 from page import LoginPage

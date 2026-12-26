@@ -25,7 +25,7 @@
       <input id="username" data-testid="username" name="username" placeholder="请输入用户名" autocomplete="off">
       <label for="password">密码</label>
       <input id="password" data-testid="password" type="password" name="password" placeholder="请输入密码">
-      <button type="submit" data-testid="login-btn">登 录</button>
+      <button type="button" data-testid="login-btn">登 录</button>
     </form>
     <div id="msg" class="msg" data-testid="login-msg"></div>
     <div class="hint">教师 teacher01 / 学生 student01 / 管理员 admin01<br>密码均为 123456</div>
@@ -38,7 +38,7 @@
       try { sessionStorage.setItem('exam_events', window.__exam_events.join(' | ')); } catch (e) {}
     };
     window.addEventListener('beforeunload', () => trace('beforeunload:' + location.pathname));
-    document.getElementById('loginForm').addEventListener('submit', async e => {
+    const doLogin = async e => {
       e.preventDefault();
       trace('submit:' + document.getElementById('username').value);
       const res = await api('/user/login', 'POST', {
@@ -54,7 +54,9 @@
       } else {
         showMsg('msg', res.message, true);
       }
-    });
+    };
+    document.getElementById('loginForm').addEventListener('submit', doLogin);
+    document.querySelector('[data-testid="login-btn"]').addEventListener('click', doLogin);
     window.__exam_page_ready = true;
   </script>
 </body>
