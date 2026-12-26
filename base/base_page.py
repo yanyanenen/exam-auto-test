@@ -137,6 +137,16 @@ class BasePage:
     # ---------------------- 页面操作 ----------------------
     def open(self, url):
         self.driver.get(url)
+        # 等待页面脚本（common.js 与各页内联 submit 监听）就绪，避免 CI 慢环境下
+        # driver.get 提前返回导致点击触发原生表单提交、字段被清空
+        wait_until(
+            lambda: True if self.driver.execute_script(
+                "return document.readyState === 'complete' && "
+                "typeof window.api === 'function' && typeof window.showMsg === 'function'"
+            ) else None,
+            f"页面脚本就绪: {url}",
+            timeout=self.timeout,
+        )
         log.info("打开页面: %s", url)
 
     def refresh(self):

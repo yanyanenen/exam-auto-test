@@ -54,7 +54,7 @@ DEMO_STAY_SECONDS = int(_env("EXAM_DEMO_STAY", _demo.get("stay_seconds", 30)))
 WINDOW_WIDTH = int(_browser.get("window_width", 1440))
 WINDOW_HEIGHT = int(_browser.get("window_height", 900))
 IMPLICIT_WAIT = 0
-EXPLICIT_WAIT = int(_browser.get("explicit_wait", 10))
+EXPLICIT_WAIT = int(_env("EXAM_EXPLICIT_WAIT", _browser.get("explicit_wait", 10)))
 POLL_FREQ = float(_browser.get("poll_freq", 0.1))
 
 # ---------------- 数据库配置（供 db_util 与靶场共用） ----------------

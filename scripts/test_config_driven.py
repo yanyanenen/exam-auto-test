@@ -41,8 +41,10 @@ class TestConfigDriven:
             assert "database" in db_cfg, "config/config.yaml 应包含 database 段"
             assert db_cfg["database"]["database"] == "exam_db"
 
-        with allure.step("校验 config.py 读取的数据库参数"):
-            assert config.MYSQL_PORT == 3307
+        with allure.step("校验 config.py 读取的数据库参数（环境变量覆盖 YAML）"):
+            import os
+            expected_port = int(os.getenv("EXAM_MYSQL_PORT", db_cfg["database"]["port"]))
+            assert config.MYSQL_PORT == expected_port
             assert config.MYSQL_DATABASE == "exam_db"
             assert DBUtil.PORT == config.MYSQL_PORT
 

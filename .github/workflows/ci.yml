@@ -37,6 +37,7 @@ jobs:
       EXAM_MYSQL_DB: exam_db
       EXAM_BASE_URL: http://127.0.0.1:8000
       EXAM_HEADLESS: 'true'
+      EXAM_EXPLICIT_WAIT: '25'
       EXAM_TEST_MODE: '1'
       # 通过 env 中转 secrets，供邮件步骤的 if 条件判断是否已配置邮箱
       MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
