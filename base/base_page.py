@@ -3,6 +3,7 @@
 所有页面对象继承本类。
 """
 import sys
+import uuid
 from pathlib import Path
 
 import allure
@@ -144,22 +145,27 @@ class BasePage:
 
     # ---------------------- 页面操作 ----------------------
     def open(self, url):
-        # 先清除旧页标记，确保 driver.get 提前返回时不会误判为已就绪
+        # 给旧文档打唯一导航令牌：Chrome 159 无头环境下 driver.get() 可能提前返回，
+        # 仅凭 __exam_page_ready 会在旧文档上误判就绪，导致后续输入/点击落到即将被替换的页面。
+        token = uuid.uuid4().hex
         try:
             self.driver.execute_script(
+                "window.__exam_nav_token = arguments[0]; "
                 "window.__exam_page_ready = false; "
-                "try { sessionStorage.removeItem('exam_events'); } catch (e) {}"
+                "try { sessionStorage.removeItem('exam_events'); } catch (e) {}",
+                token,
             )
         except Exception:  # noqa: BLE001 - 首次打开 about:blank 时允许失败
             pass
         self.driver.get(url)
-        # 等待新页 common.js 与内联 submit 监听执行完毕，避免 CI 慢环境下点击
-        # 触发原生表单提交、输入被清空
+        # 等待新文档（令牌不同）的 common.js 与内联提交监听执行完毕
         wait_until(
             lambda: True if self.driver.execute_script(
                 "return window.__exam_page_ready === true && "
+                "window.__exam_nav_token !== arguments[0] && "
                 "document.readyState === 'complete' && "
-                "typeof window.api === 'function' && typeof window.showMsg === 'function'"
+                "typeof window.api === 'function' && typeof window.showMsg === 'function'",
+                token,
             ) else None,
             f"页面脚本就绪: {url}",
             timeout=self.timeout,
