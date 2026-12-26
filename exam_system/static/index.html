@@ -32,14 +32,23 @@
   </div>
   <script src="/static/common.js"></script>
   <script>
+    window.__exam_events = [];
+    const trace = msg => {
+      window.__exam_events.push(msg);
+      try { sessionStorage.setItem('exam_events', window.__exam_events.join(' | ')); } catch (e) {}
+    };
+    window.addEventListener('beforeunload', () => trace('beforeunload:' + location.pathname));
     document.getElementById('loginForm').addEventListener('submit', async e => {
       e.preventDefault();
+      trace('submit:' + document.getElementById('username').value);
       const res = await api('/user/login', 'POST', {
         username: document.getElementById('username').value.trim(),
         password: document.getElementById('password').value
       });
+      trace('api:' + res.code + ':' + (res.message || ''));
       if (res.code === 0) {
         setSession(res.data);
+        trace('session:' + getToken());
         showMsg('msg', '登录成功，正在跳转...', false);
         location.href = '/home.html';
       } else {

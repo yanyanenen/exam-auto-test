@@ -51,7 +51,9 @@ class LoginPage(BasePage):
                 "flag: window.__exam_page_ready, hasApi: typeof window.api, "
                 "user: document.getElementById('username')?.value, "
                 "pwd: document.getElementById('password')?.value, "
-                "msg: document.getElementById('msg')?.textContent}"
+                "msg: document.getElementById('msg')?.textContent, "
+                "events: sessionStorage.getItem('exam_events'), "
+                "token: localStorage.getItem('exam_token')}"
             )
             log.error("登录结果超时，页面状态: %s", state)
             raise

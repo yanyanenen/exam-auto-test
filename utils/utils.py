@@ -133,6 +133,9 @@ def get_browser(headless: bool = None) -> webdriver.Chrome:
     if headless is None:
         headless = config.HEADLESS
     options = Options()
+    chrome_bin = os.getenv("EXAM_CHROME_BIN")
+    if chrome_bin and Path(chrome_bin).exists():
+        options.binary_location = chrome_bin
     if headless:
         options.add_argument("--headless=new")
     else:
