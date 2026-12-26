@@ -52,6 +52,7 @@
     document.getElementById('cards').innerHTML = menus.map(m =>
       `<a class="card" data-testid="${m[3]}" href="/${m[2]}"><h3>${m[0]}</h3><p>${m[1]}</p></a>`).join('');
     function logout() { api('/user/logout','POST').then(() => { clearSession(); location.href='/index.html'; }); }
+    window.__exam_page_ready = true;
   </script>
 </body>
 </html>

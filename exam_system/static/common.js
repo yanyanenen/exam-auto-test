@@ -44,5 +44,5 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
 
-// 页面脚本加载完成标记：供自动化测试确认新页面已导航且脚本就绪
-window.__exam_page_ready = true;
+// 页面脚本加载完成标记：由各页面内联脚本末尾置 true，供自动化测试确认监听已注册
+window.__exam_page_ready = false;
