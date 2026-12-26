@@ -127,6 +127,7 @@
 
     const doAddQuestion = async e => {
       e.preventDefault();
+      console.log('EXAM_TRACE add-question click');
       const qtype = document.getElementById('qtype').value;
       const options = document.getElementById('options').value.split('\n').map(s => s.trim()).filter(s => s);
       const body = {
@@ -160,6 +161,7 @@
       loadList();
     }
     loadList();
+    console.log('EXAM_TRACE questions ready ' + performance.timeOrigin);
     window.__exam_page_ready = true;
   </script>
 </body>

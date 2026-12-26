@@ -40,6 +40,7 @@
     window.addEventListener('beforeunload', () => trace('beforeunload:' + location.pathname));
     const doLogin = async e => {
       e.preventDefault();
+      console.log('EXAM_TRACE login click');
       trace('submit:' + document.getElementById('username').value);
       const res = await api('/user/login', 'POST', {
         username: document.getElementById('username').value.trim(),
@@ -57,6 +58,7 @@
     };
     document.getElementById('loginForm').addEventListener('submit', doLogin);
     document.querySelector('[data-testid="login-btn"]').addEventListener('click', doLogin);
+    console.log('EXAM_TRACE index ready ' + performance.timeOrigin);
     window.__exam_page_ready = true;
   </script>
 </body>
