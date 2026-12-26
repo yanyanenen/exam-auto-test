@@ -3,6 +3,7 @@
 所有页面对象继承本类。
 """
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -158,18 +159,33 @@ class BasePage:
         except Exception:  # noqa: BLE001 - 首次打开 about:blank 时允许失败
             pass
         self.driver.get(url)
-        # 等待新文档（令牌不同）的 common.js 与内联提交监听执行完毕
-        wait_until(
-            lambda: True if self.driver.execute_script(
+        def ready():
+            return self.driver.execute_script(
                 "return window.__exam_page_ready === true && "
                 "window.__exam_nav_token !== arguments[0] && "
                 "document.readyState === 'complete' && "
                 "typeof window.api === 'function' && typeof window.showMsg === 'function'",
                 token,
-            ) else None,
+            )
+
+        # 等待新文档（令牌不同）的 common.js 与内联提交监听执行完毕
+        wait_until(
+            lambda: True if ready() else None,
             f"页面脚本就绪: {url}",
             timeout=self.timeout,
         )
+        # Chrome 159 无头环境对同一 URL 连续 get 时可能触发二次加载，
+        # 通过 performance.timeOrigin 确认文档已稳定，避免输入落到即将被替换的页面
+        for _ in range(3):
+            origin = self.driver.execute_script("return performance.timeOrigin")
+            time.sleep(0.15)
+            if self.driver.execute_script("return performance.timeOrigin") == origin and ready():
+                break
+            wait_until(
+                lambda: True if ready() else None,
+                f"页面脚本重新就绪: {url}",
+                timeout=self.timeout,
+            )
         log.info("打开页面: %s", url)
 
     def refresh(self):

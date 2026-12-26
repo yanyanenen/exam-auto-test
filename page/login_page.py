@@ -26,18 +26,23 @@ class LoginPage(BasePage):
 
         CI 慢环境下偶发页面脚本与点击竞态，最多重试 3 次以保证稳定。
         """
-        last_exc = None
+        last_exc = TimeoutError("登录未成功")
         for attempt in range(3):
             self.open()
-            self.input_username(username)
-            self.input_password(password)
-            # 确认输入确实落在当前文档，避免导航延迟导致点击空表单
-            values = self.driver.execute_script(
-                "return [document.getElementById('username')?.value || '', "
-                "document.getElementById('password')?.value || '']"
-            )
+            values = None
+            # 页面二次加载可能清空已输入内容，原地重填而不重新导航
+            for refill in range(3):
+                self.input_username(username)
+                self.input_password(password)
+                values = self.driver.execute_script(
+                    "return [document.getElementById('username')?.value || '', "
+                    "document.getElementById('password')?.value || '']"
+                )
+                if values == [username, password]:
+                    break
+                log.warning("登录输入未生效，重填 %d/3: %s", refill + 1, values)
             if values != [username, password]:
-                log.warning("登录输入未生效，第 %d 次重试: %s", attempt + 1, values)
+                last_exc = TimeoutError(f"登录输入未生效: {values}")
                 continue
             # 清空旧提示，避免历史错误消息让 wait_login_result 提前返回
             self.driver.execute_script(
