@@ -136,12 +136,18 @@ class BasePage:
 
     # ---------------------- 页面操作 ----------------------
     def open(self, url):
+        # 先清除旧页标记，确保 driver.get 提前返回时不会误判为已就绪
+        try:
+            self.driver.execute_script("window.__exam_page_ready = false;")
+        except Exception:  # noqa: BLE001 - 首次打开 about:blank 时允许失败
+            pass
         self.driver.get(url)
-        # 等待页面脚本（common.js 与各页内联 submit 监听）就绪，避免 CI 慢环境下
-        # driver.get 提前返回导致点击触发原生表单提交、字段被清空
+        # 等待新页 common.js 与内联 submit 监听执行完毕，避免 CI 慢环境下点击
+        # 触发原生表单提交、输入被清空
         wait_until(
             lambda: True if self.driver.execute_script(
-                "return document.readyState === 'complete' && "
+                "return window.__exam_page_ready === true && "
+                "document.readyState === 'complete' && "
                 "typeof window.api === 'function' && typeof window.showMsg === 'function'"
             ) else None,
             f"页面脚本就绪: {url}",

@@ -43,3 +43,6 @@ function showMsg(id, text, isError) {
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
+
+// 页面脚本加载完成标记：供自动化测试确认新页面已导航且脚本就绪
+window.__exam_page_ready = true;
