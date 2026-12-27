@@ -43,6 +43,9 @@ jobs:
       MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
 
     steps:
+      - name: 0. 记录构建开始时间
+        run: echo "BUILD_START=$(date +%s)" >> $GITHUB_ENV
+
       - name: 1. 拉取代码
         uses: actions/checkout@v4
 
@@ -159,6 +162,92 @@ jobs:
             缺陷报告.md
           if-no-files-found: ignore
 
+      - name: 10a. 打包邮件附件（Allure 报告 / 全部代码与文档）
+        if: always()
+        run: |
+          python - <<'PY'
+          """用 zipfile 打包，保证中文文件名带 UTF-8 标记，Windows 解压不乱码。"""
+          import os
+          import zipfile
+          from pathlib import Path
+
+          ROOT = Path('.')
+
+          # 邮件附件必须存在，缺失时补一个占位文件，避免邮件步骤整体失败
+          Path('report').mkdir(parents=True, exist_ok=True)
+          junit = Path('report/pytest-results.xml')
+          if not junit.exists():
+              junit.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>'
+                  '<testsuites><testsuite name="pytest" tests="0" failures="0" errors="0"/></testsuites>',
+                  encoding='utf-8')
+
+          def make_zip(zip_path, roots, exclude_dirs, exclude_suffix):
+              Path(zip_path).parent.mkdir(parents=True, exist_ok=True)
+              with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                  for root in roots:
+                      base = Path(root)
+                      if not base.exists():
+                          continue
+                      if base.is_file():
+                          zf.write(base, base.as_posix())
+                          continue
+                      for path in base.rglob('*'):
+                          if not path.is_file():
+                              continue
+                          rel = path.as_posix()
+                          if any(part in exclude_dirs for part in path.parts):
+                              continue
+                          if exclude_suffix and path.suffix in exclude_suffix:
+                              continue
+                          if rel.startswith('dist/'):
+                              continue
+                          zf.write(path, rel)
+              size = Path(zip_path).stat().st_size
+              print(f'{zip_path}  {size/1024/1024:.1f} MB')
+
+          # ① Allure 静态报告（下载后直接打开 index.html）
+          make_zip('report/allure-report.zip', ['report/allure-report'], set(), set())
+
+          # ② 被测系统源码 + 自动化测试 + 课程文档（排除虚拟环境、缓存、驱动与历史报告）
+          make_zip(
+              'dist/在线题库模拟考试系统_全部代码与文档.zip',
+              list(ROOT.iterdir()),
+              {'.git', '.venv', '__pycache__', '.pytest_cache', '.idea', '.screenshots',
+               'allure-results', 'allure-report', 'allure-history', 'node_modules', 'dist',
+               'tools', 'screenshot', 'log'},
+              {'.pyc', '.log'},
+          )
+          PY
+
+      - name: 10b. 生成构建信息（耗时 / 时间 / 最近提交）
+        if: always()
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          import time
+
+          start = int(os.environ.get('BUILD_START') or 0)
+          dur = max(int(time.time()) - start, 0) if start else 0
+          duration = f"{dur // 60} min {dur % 60} sec"
+
+          try:
+              commit = subprocess.run(
+                  ['git', 'log', '-1', '--pretty=format:%h %s（%an）'],
+                  capture_output=True, text=True, timeout=10).stdout.strip()
+          except Exception:
+              commit = ''
+          commit = commit.replace('\n', ' ') or 'No Changes'
+
+          stamp = time.strftime('%Y-%m-%d %H:%M:%S %z')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write(f"BUILD_DURATION={duration}\n")
+              f.write(f"BUILD_TIME={stamp}\n")
+              f.write(f"LAST_COMMIT={commit}\n")
+          print('耗时:', duration, '| 时间:', stamp, '| 提交:', commit)
+          PY
+
       - name: 11. 邮件发送测试结果
         # 在仓库 Settings > Secrets and variables > Actions 配置邮箱 Secrets 后自动发送；
         # 未配置时跳过本步骤，不影响持续集成构建结果。
@@ -170,17 +259,76 @@ jobs:
           secure: true
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
-          subject: "【Git 持续集成】${{ job.status == 'success' && '构建成功' || '构建失败' }} - ${{ github.repository }} #${{ github.run_number }}"
+          subject: "在线题库模拟考试系统 - Build #${{ github.run_number }} - ${{ success() && 'Successful!' || 'Failed' }}"
           to: ${{ secrets.MAIL_TO }}
           from: ${{ secrets.MAIL_FROM }}
           html_body: |
-            <h3>在线考试系统自动化测试 · Git 持续集成通知</h3>
-            <p>仓库：${{ github.repository }}　分支：${{ github.ref_name }}　构建号：#${{ github.run_number }}</p>
-            <p>构建状态：<b>${{ job.status == 'success' && '成功' || '失败' }}</b></p>
-            <p>测试结果：<b>${{ env.TEST_SUMMARY }}</b></p>
-            <p>构建详情：<a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">查看本次 CI 运行</a></p>
-            <p>Allure 报告：在本次构建的 Artifacts 中下载 <code>test-evidence</code>，打开 <code>report/allure-report/index.html</code>；含失败截图、页面源码、运行日志与数据库校验附件。</p>
-            <p>说明：3 个 BUG 用例为<strong>预期失败</strong>，用于复现系统真实缺陷，详见附件《缺陷报告.md》；非预期失败为 0 时构建视为通过。</p>
+            <div style="font-family:'Microsoft YaHei',Arial,sans-serif;font-size:14px;color:#222;">
+
+            <h2 style="margin:0 0 6px;font-size:22px;">在线题库模拟考试系统 - Build #${{ github.run_number }} - ${{ success() && 'Successful!' || 'Failed' }}</h2>
+
+            <div style="border-top:1px solid #dcdcdc;margin:14px 0 0;"></div>
+            <h3 style="font-size:20px;margin:14px 0 8px;">项目信息</h3>
+            <ul style="margin:0 0 14px 18px;line-height:1.9;">
+              <li>项目名称：在线题库模拟考试系统（FastAPI + Selenium 自动化测试）</li>
+              <li>详细测试报告：<a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts">Allure 在线报告（下载 allure-report.zip 打开 index.html，或看 test-evidence）</a></li>
+              <li>触发原因：Started by user ${{ github.actor }}（触发事件：${{ github.event_name }}）</li>
+              <li>项目 Url：<a href="${{ github.server_url }}/${{ github.repository }}">${{ github.server_url }}/${{ github.repository }}</a></li>
+            </ul>
+
+            <div style="border-top:1px solid #dcdcdc;margin:14px 0 0;"></div>
+            <h3 style="font-size:20px;margin:14px 0 10px;">构建日志</h3>
+            <p style="font-size:26px;margin:6px 0 12px;letter-spacing:1px;">&#9728; <b>BUILD ${{ success() && 'SUCCESS' || 'FAILURE' }}</b></p>
+            <table style="border-collapse:collapse;font-size:14px;">
+              <tr><td style="padding:3px 12px 3px 0;">Build URL</td>
+                  <td><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}</a></td></tr>
+              <tr><td style="padding:3px 12px 3px 0;">Project:</td><td>在线题库模拟考试系统（${{ github.repository }} / ${{ github.ref_name }}）</td></tr>
+              <tr><td style="padding:3px 12px 3px 0;">Date of build:</td><td>${{ env.BUILD_TIME }}</td></tr>
+              <tr><td style="padding:3px 12px 3px 0;">Build duration:</td><td>${{ env.BUILD_DURATION }}</td></tr>
+              <tr><td style="padding:3px 12px 3px 0;">测试结果:</td><td><b>${{ env.TEST_SUMMARY }}</b></td></tr>
+            </table>
+
+            <div style="background:#0000CC;color:#fff;font-weight:bold;padding:4px 8px;margin:18px 0 0;">CHANGES</div>
+            <div style="padding:4px 0;">${{ env.LAST_COMMIT }}</div>
+
+            <div style="background:#0000CC;color:#fff;font-weight:bold;padding:4px 8px;margin:16px 0 0;">BUILD ARTIFACTS</div>
+            <ul style="margin:6px 0 4px 18px;line-height:1.8;">
+              <li><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts">report/allure-report.zip</a>（Allure HTML 报告，解压后打开 index.html）</li>
+              <li>report/pytest-results.xml（JUnit 结果）</li>
+              <li>缺陷报告.md（3 个真实缺陷的复现与修复证据）</li>
+              <li>dist/在线题库模拟考试系统_全部代码与文档.zip（源码 + 测试代码 + 课程文档）</li>
+            </ul>
+            <p style="color:#666;">说明：3 个 BUG 用例为<strong>预期失败</strong>，用于复现系统真实缺陷；非预期失败为 0 时本轮构建视为通过。</p>
+
+            <div style="border-top:1px solid #dcdcdc;margin:20px 0 0;"></div>
+            <p style="margin:14px 0 6px;font-size:15px;"><b>附件：在线题库模拟考试系统_全部代码与文档.zip</b><br>
+            压缩包生成时间：${{ env.BUILD_TIME }}<br>
+            代码仓库：<a href="${{ github.server_url }}/${{ github.repository }}.git">${{ github.server_url }}/${{ github.repository }}.git</a></p>
+
+            <p style="margin:10px 0 4px;"><b>压缩包内容：</b></p>
+            <ol style="margin:0 0 10px 18px;line-height:1.8;">
+              <li>被测系统源码：exam_system/（FastAPI 后端与靶场服务）、exam_system/static/ 下 7 个静态前端页面（index、home、questions、papers、exam、scores、users）、backend/（数据库连接与配置）。</li>
+              <li>自动化测试：Selenium + PO 模式 + JSON/YAML 数据驱动 + pytest，六大模块共 114 条用例；extended/ 下另有 32 条安全、并发、兼容与性能基线扩展用例。</li>
+              <li>持续集成：.github/workflows/ci.yml（GitHub Actions：拉取代码 → 起 MySQL 与靶场 → 装 Chrome 与中文字体 → 执行全量用例 → 生成 Allure 报告 → 归档证据 → 邮件通知）。</li>
+              <li>课程文档：README.md、测试计划.md、测试用例.md、测试报告.md、缺陷报告.md，以及课程设计作品与报告（.docx）。</li>
+              <li>测试结果：report/pytest-results.xml（JUnit 结果）、ci_summary.txt、ci_unexpected.txt、report/allure-results/（Allure 原始结果）。</li>
+            </ol>
+            <p style="margin:0 0 12px;color:#666;">压缩包不包含虚拟环境、__pycache__、.pytest_cache、浏览器驱动、Git 元数据、历史报告与临时数据库。</p>
+
+            <p style="margin:10px 0 4px;"><b>运行方式（Windows / PowerShell）：</b></p>
+            <ol style="margin:0 0 10px 18px;line-height:1.8;">
+              <li>安装依赖：在项目根目录执行 <code>python -m pip install -r requirements.txt</code>；建议先建虚拟环境 <code>python -m venv .venv</code> 再安装。</li>
+              <li>准备数据库：本机启动 MySQL 8，库名 exam_db、端口 3307（可用 EXAM_MYSQL_* 环境变量覆盖），系统会自动建表并初始化数据。</li>
+              <li>启动靶场：项目根目录执行 <code>python main.py --server</code>，浏览器可访问 http://127.0.0.1:8000/index.html（接口文档 /docs）。</li>
+              <li>执行测试：项目根目录执行 <code>python main.py --test</code>，或直接执行 <code>pytest</code>；无界面模式可先执行 <code>$env:HEADLESS="true"</code>。</li>
+              <li>一键全流程：<code>python main.py --all</code>（清理 → 起服务 → 测试 → 生成 Allure 报告）。</li>
+              <li>查看报告：安装 Allure 命令行后执行 <code>allure serve report/allure-results</code>；或执行 <code>python main.py --report-server</code> 后打开 http://127.0.0.1:8766/index.html。</li>
+            </ol>
+            <p style="color:#666;">更完整的安装、测试与持续集成配置说明请查看压缩包中的 README.md 与 .github/workflows/ci.yml。</p>
+
+            </div>
           attachments: |
+            report/allure-report.zip
             report/pytest-results.xml
             缺陷报告.md
+            dist/在线题库模拟考试系统_全部代码与文档.zip
