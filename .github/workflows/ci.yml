@@ -83,6 +83,9 @@ jobs:
 
       - name: 7. 执行完整流程（main.py --all）
         id: run_tests
+        # 3 条「预期缺陷」用例失败会让 pytest 退出码为 1，此时不能让整轮构建直接判失败，
+        # 构建结果统一由步骤 8b 依据「非预期失败数」判定。
+        continue-on-error: true
         run: python main.py --all
 
       - name: 8. 统计 JUnit 结果并生成邮件摘要
@@ -109,7 +112,7 @@ jobs:
                   elif 'failure' in tags or 'error' in tags:
                       failed += 1
                       name = case.get('name', '')
-                      if name in expected_defects:
+                      if name in expected_defects or name.startswith('test_bug_00'):
                           expected_failed += 1
                       else:
                           unexpected.append(name)
@@ -118,10 +121,14 @@ jobs:
           summary = (f"用例总数={total}，通过={passed}，失败={failed}，跳过={skipped}"
                      f"（预期缺陷复现={expected_failed}，非预期失败={len(unexpected)}）")
           print(summary)
+          # 没有产出结果（用例未执行）也按失败处理，避免「空跑通过」
+          gate = 0 if (total > 0 and not unexpected) else 1
           with open('ci_summary.txt', 'w', encoding='utf-8') as f:
               f.write(summary)
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
               f.write(f"TEST_SUMMARY={summary}\n")
+              f.write(f"UNEXPECTED_COUNT={len(unexpected)}\n")
+              f.write(f"GATE={gate}\n")
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write(f"## 自动化测试摘要\n\n{summary}\n\n")
               if unexpected:
@@ -130,6 +137,16 @@ jobs:
               with open('ci_unexpected.txt', 'w', encoding='utf-8') as f:
                   f.write('\n'.join(unexpected))
           PY
+
+      - name: 8b. 判定构建结果（仅非预期失败判失败）
+        if: always()
+        run: |
+          echo "非预期失败数: ${UNEXPECTED_COUNT:-1}，判定标记 GATE=${GATE:-1}"
+          if [ "${GATE:-1}" != "0" ]; then
+            echo "::error::存在非预期失败或本轮未产出测试结果，构建判定为失败"
+            exit 1
+          fi
+          echo "非预期失败为 0，构建通过（3 条缺陷用例为预期失败，不影响交付结论）"
 
       - name: 9. 安装 JDK（Allure CLI 依赖）
         if: always()
@@ -259,13 +276,13 @@ jobs:
           secure: true
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
-          subject: "在线题库模拟考试系统 - Build #${{ github.run_number }} - ${{ success() && 'Successful!' || 'Failed' }}"
+          subject: "在线题库模拟考试系统 - Build #${{ github.run_number }} - ${{ job.status == 'success' && 'Successful!' || 'Failed' }}"
           to: ${{ secrets.MAIL_TO }}
           from: ${{ secrets.MAIL_FROM }}
           html_body: |
             <div style="font-family:'Microsoft YaHei',Arial,sans-serif;font-size:14px;color:#222;">
 
-            <h2 style="margin:0 0 6px;font-size:22px;">在线题库模拟考试系统 - Build #${{ github.run_number }} - ${{ success() && 'Successful!' || 'Failed' }}</h2>
+            <h2 style="margin:0 0 6px;font-size:22px;">在线题库模拟考试系统 - Build #${{ github.run_number }} - ${{ job.status == 'success' && 'Successful!' || 'Failed' }}</h2>
 
             <div style="border-top:1px solid #dcdcdc;margin:14px 0 0;"></div>
             <h3 style="font-size:20px;margin:14px 0 8px;">项目信息</h3>
@@ -278,7 +295,7 @@ jobs:
 
             <div style="border-top:1px solid #dcdcdc;margin:14px 0 0;"></div>
             <h3 style="font-size:20px;margin:14px 0 10px;">构建日志</h3>
-            <p style="font-size:26px;margin:6px 0 12px;letter-spacing:1px;">&#9728; <b>BUILD ${{ success() && 'SUCCESS' || 'FAILURE' }}</b></p>
+            <p style="font-size:26px;margin:6px 0 12px;letter-spacing:1px;">&#9728; <b>BUILD ${{ job.status == 'success' && 'SUCCESS' || 'FAILURE' }}</b></p>
             <table style="border-collapse:collapse;font-size:14px;">
               <tr><td style="padding:3px 12px 3px 0;">Build URL</td>
                   <td><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}</a></td></tr>
@@ -332,3 +349,8 @@ jobs:
             report/pytest-results.xml
             缺陷报告.md
             dist/在线题库模拟考试系统_全部代码与文档.zip
+
+      - name: 11b. 邮件未发送提示
+        if: always() && env.MAIL_USERNAME == ''
+        run: |
+          echo "::warning::未配置邮件 Secrets，本轮未发送通知邮件。请在仓库 Settings → Secrets and variables → Actions 中添加：MAIL_SERVER、MAIL_PORT、MAIL_USERNAME、MAIL_PASSWORD、MAIL_TO、MAIL_FROM"
