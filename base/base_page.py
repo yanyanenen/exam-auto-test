@@ -6,13 +6,11 @@ import sys
 import time
 import uuid
 from pathlib import Path
-
 import allure
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config
 from utils import log, get_alert_text, wait_until
@@ -106,6 +104,14 @@ class BasePage:
     def click(self, by, value):
         def attempt():
             el = self.wait_visible(by, value, timeout=2)
+            # 无头 Linux Chrome 的原生坐标点击可能受设备缩放/布局影响命中相邻按钮，
+            # 直接对元素派发 click 事件更稳定；有界面模式保留真实鼠标点击
+            if config.HEADLESS:
+                try:
+                    self.driver.execute_script("arguments[0].click();", el)
+                except StaleElementReferenceException:
+                    return None
+                return True
             try:
                 el.click()
             except StaleElementReferenceException:

@@ -128,6 +128,7 @@ jobs:
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
               f.write(f"TEST_SUMMARY={summary}\n")
               f.write(f"UNEXPECTED_COUNT={len(unexpected)}\n")
+              f.write(f"UNEXPECTED_LIST={'、'.join(unexpected[:15])}\n")
               f.write(f"GATE={gate}\n")
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write(f"## 自动化测试摘要\n\n{summary}\n\n")
@@ -144,7 +145,7 @@ jobs:
           echo "::notice::用例统计：${TEST_SUMMARY:-未获取到统计}"
           echo "非预期失败数: ${UNEXPECTED_COUNT:-1}，判定标记 GATE=${GATE:-1}"
           if [ "${GATE:-1}" != "0" ]; then
-            echo "::error::构建判定失败。${TEST_SUMMARY:-本轮未产出测试结果}。请查看步骤 8 日志中的 ci_unexpected.txt 列表"
+            echo "::error::构建判定失败。${TEST_SUMMARY:-本轮未产出测试结果}。非预期失败用例：${UNEXPECTED_LIST:-无}"
             exit 1
           fi
           echo "非预期失败为 0，构建通过（3 条缺陷用例为预期失败，不影响交付结论）"
